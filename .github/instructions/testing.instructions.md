@@ -1,5 +1,5 @@
 ---
-applyTo: "tests/**,frontend/**/*.spec.ts"
+applyTo: "tests/**,src/web/**/*.spec.ts"
 ---
 
 # testing guidance

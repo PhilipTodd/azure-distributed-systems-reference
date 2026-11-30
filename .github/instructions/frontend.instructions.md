@@ -1,5 +1,5 @@
 ---
-applyTo: "frontend/**,src/web/**"
+applyTo: "src/web/**"
 ---
 
 # frontend guidance

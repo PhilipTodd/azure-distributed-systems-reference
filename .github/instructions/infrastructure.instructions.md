@@ -1,5 +1,5 @@
 ---
-applyTo: "infra/**,docker/**,.github/workflows/**"
+applyTo: "infra/**,local/**,.github/workflows/**"
 ---
 
 # infrastructure guidance

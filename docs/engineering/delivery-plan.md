@@ -44,6 +44,8 @@ Detailed prerequisites and agent guidance are maintained in the [Stage 1 readine
 
 Requirements: FR-001, FR-002 and the basic FR-003 journey.
 
+Use the [Stage 2 agent handoff](stage-2-start-here.md) to find the accepted inputs and the proposed first implementation package.
+
 ### Deliverables
 
 - Registration/sign-in and owner-to-tank access enforcement.
