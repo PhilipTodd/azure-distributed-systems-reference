@@ -17,6 +17,7 @@ Aquarium owners record water chemistry, livestock/tank information and maintenan
 ## Engineering purpose
 
 This reference application is intended to demonstrate:
+
 * distributed system design 
 * microservices 
 * asynchronous/event-driven architecture 
