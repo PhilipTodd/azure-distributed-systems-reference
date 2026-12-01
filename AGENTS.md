@@ -14,6 +14,8 @@ The [Engineering & Architecture Pack](docs/engineering/architecture-pack.md) is 
 
 Standards: [engineering standards](docs/engineering/standards.md). Completion: [Definition of Done](docs/engineering/definition-of-done.md). Agent boundaries: [governance](docs/engineering/agent-governance.md).
 
+Stage 2 assignments start at the [Stage 2 agent handoff](docs/engineering/stage-2-start-here.md).
+
 ## Git visibility and change summaries — owner request, 30 October 2026
 
 - Inform the owner before running any Git-related command or task, including read-only status/diff/log checks, branch operations, commits, fetch/pull, merges/rebases, pushes and pull-request actions. Name the action and its purpose; related read-only checks may be announced together with each command identified.

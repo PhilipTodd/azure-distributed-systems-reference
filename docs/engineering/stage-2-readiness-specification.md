@@ -1,5 +1,7 @@
 # Stage 2 readiness specification
 
+Use the [Stage 2 agent handoff](stage-2-start-here.md) to choose authoritative inputs and the first assignment. This document records accepted pins and contract decisions alongside explicitly proposed implementation details.
+
 Date: 29 October 2026 | Status: Accepted baseline; implementation and environment evidence pending
 
 Authority: READY-01 in the [21 October record](authorised-decisions-2026-10-21.md). This prepares item 1 of the [Stage 1 completion path](stage-1-readiness.md#current-completion-path). Human acceptance of SPEC-01–04 is recorded in the [29 October decision record](authorised-decisions-2026-10-29.md). Acceptance does not implement the application, establish cloud access, or complete Stage 1. Existing accepted behaviour remains authoritative. The Structurizr workspace and included model remain unchanged.
@@ -11,15 +13,17 @@ Authority: READY-01 in the [21 October record](authorised-decisions-2026-10-21.m
 | SPEC-01 | Adopt the exact candidate dependency versions and image digests below; use built-in xUnit assertions without another assertion library. | Published metadata checked; restore/build and real hosting verification pending. |
 | SPEC-02 | Use the candidate wire names, routes, schemas and limits below. Preserve entered measurement numbers/units with decimal processing; never silently round input. | Concrete routes, wire names, limits and representation choices accepted; runtime verification pending. |
 | SPEC-03 | Start with the 12 explicit scientific definition variants below, covering the eight accepted families. Initially use mg/L with explicit reporting basis; no generic ppm, automatic cross-basis conversion or dKH conversion. | The 12 definitions, units, qualifiers and bounds are accepted as the initial scientific baseline; later kit-specific additions require review. |
-| SPEC-04 | Use the proposed Local ports/configuration and startup sequence below. Prefer the non-vnext Linux Cosmos emulator pinned by digest; prove its operations before using it as evidence. | No Compose file, application project, secret or resource created. Unsupported behaviour uses an already authorised Development dependency; otherwise stop for a focused decision. |
+| SPEC-04 | Use the proposed Local ports/configuration and startup sequence below. Prefer the non-vnext Linux Cosmos emulator pinned by digest; prove its operations before using it as evidence. | The approved Local image pair and bootstrap passed verification. Unsupported behaviour uses an already authorised Development dependency or requires a focused decision. |
 
 The owner accepted the presented recommendations with “I accept the above recommendations.” This accepts SPEC-01–04, including the concrete contracts and 12 scientific seed variants. References below to candidates/proposals describe the reviewed artefacts; they no longer mean acceptance is outstanding. Publication, installation and practical correctness checks remain separate. No new service, store, tenant, provider or public exposure is proposed.
 
-## Exact candidate dependencies
+<a id="exact-candidate-dependencies"></a>
 
-Publisher metadata was read on 29 October 2026. These are candidate direct dependency pins, not installed tooling or a resolved application lockfile. Do not choose independent latest versions during implementation. Record transitive dependencies, licence notices, vulnerabilities and restore results when authorised projects exist.
+## Accepted dependency baseline
 
-| Area | Candidate pin | Evidence/constraint |
+Publisher metadata was read on 29 October 2026. These direct dependency pins form the accepted baseline. Record installed tooling and resolved product lockfiles as implementation evidence. Do not choose independent latest versions during implementation. Record transitive dependencies, licence notices, vulnerabilities and restore results when authorised projects exist.
+
+| Area | Accepted pin | Evidence/constraint |
 | --- | --- | --- |
 | .NET SDK / C# | SDK 10.0.403 / C# 14 / net10.0 | [.NET 10 download](https://dotnet.microsoft.com/en-us/download/dotnet/10.0); propose disabled SDK roll-forward for reproducibility. |
 | ASP.NET runtime | 10.0.14 | Same publisher release page; candidate Linux Ubuntu Noble image below. |
@@ -40,7 +44,9 @@ Publisher metadata was read on 29 October 2026. These are candidate direct depen
 
 Metadata selection does not establish the complete auth/browser/telemetry dependency graph. Select and lock any additional direct adapters at their implementation slice, and verify licence/security/peer constraints. Do not add Advisor, photo, charting or worker packages prematurely. Functions 4.x supports isolated .NET 10 according to [Microsoft's guide](https://learn.microsoft.com/en-us/azure/azure-functions/dotnet-isolated-process-guide); exact worker/extensions and actual shared-plan support remain required before the worker slice, not a requirement to deploy a worker now.
 
-### Immutable image candidates
+<a id="immutable-image-candidates"></a>
+
+### Approved image baseline
 
 3 November implementation update: the owner approved replacement of the unavailable non-vNext Cosmos digest below with GA `vnext-EN20261019`, digest `sha256:db53613dae19d0a3d5ad50688d14aa6e957af082dafea56b52e1bd3a6b3f1406`. The old manifest returns HTTP 404. Retain the approved SQL digest and Local ports. The replacement passed exploratory Local transaction/ETag/partition checks before/after restart, but does not enforce authentication; Azure security checks remain separate. The approved image pair passed clean setup and restart verification, and the owner confirmed the Local startup sequence. [Approval and evidence](authorised-decisions-2026-11-03.md).
 
@@ -55,11 +61,13 @@ MCR returned these digests for the named tags on 29 October. Use `mcr.microsoft.
 
 Use SQL Server Developer for Local nonproduction use. SQL Server on Linux and the selected Cosmos image require a compatible x64 container host; do not assume ARM support or cross-architecture emulation support. The [Cosmos emulator documentation](https://learn.microsoft.com/en-us/azure/cosmos-db/linux-emulator) identifies differences from Azure. Do not silently substitute vnext-preview or bypass TLS validation. Verify SDK connectivity, provisioning, queries and same-container/same-/tankId transactional batches; broker/cloud identity/security cannot be proved by the emulator.
 
-## Candidate executable contracts
+<a id="candidate-executable-contracts"></a>
+
+## Accepted executable contracts
 
 The [JSON Schema bundle](../api/schemas/stage-2.schema.json) uses Draft 2020-12, closed request objects and separate response shapes. It is executable data validation, not a complete OpenAPI document or implemented HTTP service. Select a named `$defs` schema. SPEC-02 now supplies accepted concrete details alongside the existing [profile/tank](../api/tank-and-profile-contract.md), [batch validation](../api/aquarium-validation-contract.md) and [panel](../api/tracking-openapi-draft.md) behaviour; raise actual conflicts rather than silently changing either.
 
-| Operation | Candidate route / schema | Authorisation and result |
+| Operation | Accepted route / schema | Authorisation and result |
 | --- | --- | --- |
 | Read/complete/update profile | GET/PUT /api/v1/me/profile; Profile / ProfileUpdate | Aquarium delegated user; self only. GET can return completed:false without a measurement choice; PUT requires explicit choice, returns completed profile. Exact new route/PUT semantics proposed. |
 | Create tank (API-001) | POST /api/v1/tanks; TankCreate -> Tank | Aquarium delegated write, completed profile; 201, Location and ETag. Require Idempotency-Key on creation. |
@@ -73,7 +81,9 @@ The [JSON Schema bundle](../api/schemas/stage-2.schema.json) uses Draft 2020-12,
 
 Schema for the tankId/panelId route values is UUID. Header Idempotency-Key uses its named schema: 16–128 characters, exact opaque value scoped by actor/operation/tank as applicable. Candidate initial retention is seven days (existing convention is proposed); agree before implementing expiry. Hash equivalent parsed payloads after documented normalisation, not JSON property order; preserve reading array order initially and document it in the client contract. Do not replay before authenticating and checking current authority. Invalid identifiers/JSON/shape -> 400; semantic rules -> 422. Use 401/403/404/409/412/413/422/429/503 as applicable, without revealing cross-owner existence. Missing API scope -> 403; actual authentication failure -> 401, not 503.
 
-### New limits and representation choices for review
+<a id="new-limits-and-representation-choices-for-review"></a>
+
+### Representation choices and remaining decisions
 
 - Profile wire values: `metric`, `usCustomary`, `ukImperial`; water type: `freshwater`, `marine`; explicit volume units: `L`, `gal-US`, `gal-UK`. No preference defaults. Preserve the entered volume value/unit as authoritative; conversion for presentation must not rewrite it. Candidate conversion factors are 1 US liquid gallon = 3.785411784 L and 1 UK imperial gallon = 4.54609 L, with two decimal places and midpoint-to-even rounding for volume display only. The US factor follows 231 cubic inches and the exact 0.0254 m inch; see [NIST unit definitions](https://www.nist.gov/document/nist-hb-44-2024-appendix-c-general-tables-units-measurement) and [NIST conversion tables](https://www.nist.gov/pml/special-publication-811/nist-guide-si-appendix-b-conversion-factors/nist-guide-si-appendix-b8). Conversion/repeated-preference-change tests remain required before implementation acceptance; rounded display values never replace source quantities.
 - Proposed technical decimal envelope: measurement numbers from -1,000,000 to +1,000,000 inclusive, at most six decimal places; positive volume up to 1,000,000 in its explicit unit, at most six places. This is an input/storage envelope, not an aquarium safety range. Parse as decimal on the server; reject excess precision/range, do not round silently or store raw binary floating-point approximations. Stage 2 UI must preserve the entered decimal text until validated submission. Per-definition scientific constraints can narrow the envelope only after review.
@@ -84,7 +94,9 @@ Schema for the tankId/panelId route values is UUID. Header Idempotency-Key uses 
 
 JSON Schema cannot enforce identity/ownership, IANA membership, time relative to the server clock, unique IDs across reading objects, exact trusted-response coverage, per-definition eligibility/unit rules, payload bytes, decimal parser behaviour or transactional persistence. Implement and meaningfully verify these at the owning runtime boundary. The structural test deliberately accepts repeated reading objects; that is not permission for runtime duplicates. Validate success-response tank ID, count, requested identities/revisions, supported units/rules, completed profile and trusted origin; invalid context means no write. Successful validation establishes definition consistency at that time; no second check or distributed transaction is added.
 
-## Scientific seed proposal
+<a id="scientific-seed-proposal"></a>
+
+## Accepted scientific seed baseline
 
 The [machine-readable seed proposal](../api/schemas/stage-2-seed-proposal.json) contains 12 stable candidate GUIDs at revision 1. They are accepted as the initial catalogue baseline; installation remains part of separately authorised implementation. All eight accepted families remain available to either water type; no automatic selection. Distinct bases retain distinct IDs even when a unit code is shared.
 
