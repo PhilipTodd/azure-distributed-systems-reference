@@ -35,6 +35,13 @@
   border-bottom: 1px solid $color-line;
 }
 
+.doc__body ul,
+.doc__body ol,
+.home-sections > ul:not(.jump-cards),
+.home-sections > ol {
+  padding-inline-start: 2.25rem;
+}
+
 .home-sections {
   max-width: $home-w;
   margin: 0 auto;

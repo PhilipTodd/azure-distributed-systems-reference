@@ -6,10 +6,12 @@ primary:
     url: /architecture/
   - title: Decisions
     url: /decisions/
-  - title: Development
-    url: /development/
   - title: Azure
     url: /azure/
+  - title: AI strategy
+    url: /ai-use/
+  - title: Development
+    url: /development/
   # - title: Deployment
   #   url: /deployment/
   - title: Observability
