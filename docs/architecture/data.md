@@ -66,9 +66,7 @@ Tracking uses Azure Cosmos DB .NET SDK in Infrastructure, not EF Core Cosmos pro
 
 ## Definition consistency — accepted 21 October 2026
 
-MEAS-09: Aquarium validation is the definition-consistency point for a new panel. Aquarium validates submitted revisions and returns authoritative rules; Tracking applies those rules and persists exact definition IDs/revisions with the panel. A definition change after successful validation does not invalidate that accepted panel; the next new submission uses then-current definitions. Retain historical definition revisions so saved readings remain interpretable. A stale revision detected during validation returns the accepted 409 with input preservation.
-
-No second Aquarium validation call or distributed SQL/Cosmos transaction is introduced. This consistency rule is limited to definition changes; it does not waive token validation or tank-ownership checks. Existing fail-closed dependency behaviour and same-container/partition local atomicity remain. Timing/retirement scenarios must be verified; no executable behaviour changed.
+Current rules are maintained in the [measurement-panel submission contract](../api/aquarium-validation-contract.md#definition-consistency--accepted-21-october-2026). Approval history remains in the [21 October decisions](../engineering/authorised-decisions-2026-10-21.md).
 
 ## Accepted measurement versioning — 26 October 2026
 

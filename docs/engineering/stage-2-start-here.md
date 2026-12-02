@@ -14,6 +14,8 @@ Stage 1 foundations were accepted on 4 November 2026. Stage 2 covers the secure 
 
 An accepted decision establishes design intent. A verification record establishes what ran in a particular environment. Dated records describe the status at the time. If two authoritative sources disagree, cite both and bring the specific conflict to the owner before implementing that behaviour.
 
+For measurement-panel work, start with the [consolidated submission contract](../api/aquarium-validation-contract.md). It brings the accepted behaviour together and links the exact schema, identity, persistence and versioning inputs.
+
 ## Assign and verify work
 
 1. Start with the [Aquarium profile and tank package](stage-2-profile-tank-work-package.md). Resolve its prerequisites and obtain approval for its paths and scope.
