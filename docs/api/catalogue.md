@@ -44,13 +44,15 @@ API-017 accepts no photos, image URLs or image embeddings. API-018 returns submi
 
 ## Accepted measurement-panel interaction
 
+Start with the [measurement-panel submission contract](aquarium-validation-contract.md) for the consolidated current rules and focused implementation references.
+
 API-004 supplies tank-selected definitions to UI; API-005 receives a panel with definition GUIDs/revisions and values/units. Tracking calls Aquarium once per new panel before committing state/outbox. Stale revisions require actionable rejection; dependency outage permits retry but no persistence.
 
-| ID | Proposed internal route | Interaction |
+| ID | Accepted internal route | Interaction |
 | --- | --- | --- |
 | API-025 | POST /internal/v1/tanks/{tankId}/measurement-validation-context | Tracking-to-Aquarium batch: authenticated actor/tank access plus authoritative selected definitions/revisions/units/input rules |
 
-See [batch contract](aquarium-validation-contract.md). Route/error/schema details remain draft; accepted behaviour is in ADR-023.
+See [batch contract](aquarium-validation-contract.md). SPEC-02 accepted the concrete route/schema baseline on 29 October; runtime verification remains required.
 
 ## Accepted internal workload operations
 
