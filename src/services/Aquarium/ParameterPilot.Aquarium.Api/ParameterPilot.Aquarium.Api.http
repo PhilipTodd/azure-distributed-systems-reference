@@ -1,0 +1,6 @@
+@ParameterPilot.Aquarium.Api_HostAddress = http://localhost:5196
+
+GET {{ParameterPilot.Aquarium.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
