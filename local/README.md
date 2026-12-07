@@ -36,7 +36,7 @@ This uses a new `pp-local-check-<random-id>` project on separate ports 25433/280
 
 The random SQL password exists only in ignored `local/.runtime/<project>/sql-password`. Windows ACLs restrict the runtime directory to the current user; POSIX permissions are 0700/0600. Compose mounts it as a file, not a password value in manifests/arguments. The SQL process receives its required password in memory. Local administrators can inspect local resources; this is not a production secret store. Do not print, share or commit runtime files. Keep the password with its SQL volume; removing only one breaks login. Never reuse an Azure SQL password.
 
-`sa` is bootstrap/test administration only, not the proposed Aquarium runtime account. Service-owned Local users and actual migrations follow their authorised implementation. No Azure SQL login or password is read or changed.
+`sa` is bootstrap/test administration only, not the proposed Aquarium runtime account. Aquarium Local SQL users and migration commands are documented below. No Azure SQL login or password is read or changed.
 
 The coordinator captures the public emulator certificate over a fixed loopback socket and records its SHA-256 pin. SDK calls require that exact certificate on that Local port. There is no global certificate-validation bypass or trust-store change. `up` refreshes the pin after recreation. SQL's self-signed certificate is accepted only by the verifier's hard-coded loopback connection.
 
@@ -46,8 +46,57 @@ The approved GA vNext emulator does not enforce authentication. The SDK uses a L
 
 `synthetic-fixtures.json` names only database `ParameterPilotLocalBootstrap`, SQL `LocalBootstrap.SyntheticFixture` and Cosmos container `local-bootstrap` with `/tankId`. Two synthetic records contain no customer identity or personal data. Temporary batch-test records are removed. Rerunning `check` restores only the reserved fixtures without duplicates; it does not erase other data or provide a general database reset.
 
-The accepted twelve scientific definitions remain in `docs/api/schemas/stage-2-seed-proposal.json`. They are not installed into invented business tables. Actual migrations/container definitions/seeds are delivered with Stage 2 features. Product UI/API startup commands do not exist yet; the Stage 1 probes are separate tooling. No ownership, profile or measurement feature is claimed here.
+The accepted twelve scientific definitions remain in `docs/api/schemas/stage-2-seed-proposal.json`. They are not installed into invented business tables. The Aquarium migration is described below. Tracking containers and scientific seeds follow their own work. Product UI/API startup commands do not exist yet; the Stage 1 probes are separate tooling. No ownership, profile or measurement feature is claimed here.
 
 Real Development External ID and the separate non-exportable Local OBO certificate remain the identity dependencies: [setup](../docs/infrastructure/customer-identity-setup.md). Individual Azure developer access is distinct from customer sign-in; Steps 1–4 record the effective access/denial evidence. No broader permissions or deployed workload credentials are needed by this setup.
 
 Sources: [SQL container setup](https://learn.microsoft.com/en-us/sql/linux/quickstart-install-connect-docker), [Cosmos GA announcement](https://devblogs.microsoft.com/cosmosdb/announcing-general-availability-of-the-azure-cosmos-db-vnext-emulator/), [emulator limitations](https://learn.microsoft.com/en-us/azure/cosmos-db/emulator-linux).
+
+## Aquarium SQL persistence
+
+Use the same PowerShell session and SQL port as the documented Local startup above. Aquarium uses the `Aquarium` schema in Local `ReferenceProjectsDb`. The Stage 1 verifier keeps its separate `ParameterPilotLocalBootstrap` database. These steps target the fixed Local Docker SQL container.
+
+From the repository root, generate SQL with the pinned EF tool and review the script before applying it.
+
+```powershell
+$aquariumEfTools = Join-Path $env:TEMP 'parameter-pilot-ef-10.0.14'
+dotnet tool install dotnet-ef --version 10.0.14 --tool-path $aquariumEfTools
+$aquariumRoot = 'src/services/Aquarium'
+$aquariumSql = Join-Path $env:TEMP 'parameter-pilot-aquarium-initial.sql'
+& "$aquariumEfTools/dotnet-ef.exe" migrations script --idempotent `
+  --project "$aquariumRoot/ParameterPilot.Aquarium.Infrastructure" `
+  --startup-project "$aquariumRoot/ParameterPilot.Aquarium.Api" `
+  --output $aquariumSql
+Get-Content -LiteralPath $aquariumSql
+```
+
+If the tool is already installed at that path, reuse it. Check that the generated tables, indexes and migration history are all scoped to `[Aquarium]`. Apply the reviewed script with:
+
+```powershell
+./scripts/apply-local-aquarium-migration.ps1 -ReviewedMigrationSql $aquariumSql
+```
+
+The runner verifies the Local SQL port, bootstraps the schema and two database users without logins, then applies reviewed SQL as `AquariumLocalMigrator`. It grants `AquariumLocalRuntime` only the object permissions for this slice. Local `sa` performs bootstrap and fixture administration. The SQL integration test impersonates the runtime user on dedicated, nonpooled sessions. The API has no automatic migration on startup.
+
+To run the SQL test, use a PowerShell session with the Local password file available to your Windows account. Build the solution before invoking the test executable. Test Explorer can also run the test when Visual Studio is launched with the same environment variable.
+
+```powershell
+dotnet build ParameterPilot.slnx
+$aquariumPort = if ($env:PP_SQL_PORT) { $env:PP_SQL_PORT } else { '1433' }
+$aquariumConnection = [System.Data.Common.DbConnectionStringBuilder]::new()
+$aquariumConnection['Server'] = "127.0.0.1,$aquariumPort"
+$aquariumConnection['Database'] = 'ReferenceProjectsDb'
+$aquariumConnection['User ID'] = 'sa'
+$aquariumConnection['Password'] = (Get-Content -LiteralPath 'local/.runtime/pp-local/sql-password' -Raw).Trim()
+$aquariumConnection['Encrypt'] = 'True'
+$aquariumConnection['TrustServerCertificate'] = 'True'
+$env:PP_AQUARIUM_TEST_SQL = $aquariumConnection.ConnectionString
+try {
+    & './tests/Aquarium/ParameterPilot.Aquarium.Infrastructure.Tests/bin/Debug/net10.0/ParameterPilot.Aquarium.Infrastructure.Tests.exe'
+} finally {
+    Remove-Item Env:PP_AQUARIUM_TEST_SQL
+    $aquariumConnection.Clear()
+}
+```
+
+If application fails, capture the SQL error and check `[Aquarium].[__EFMigrationsHistory]` and the actual tables before retrying. The idempotent script skips recorded migrations. For a failed migration whose changes were rolled back, rerun the corrected and reviewed script. If history and objects disagree, or Local data needs to be preserved, restore a known-good Local database backup or review a corrective migration before making further changes. Rolling the initial migration back to `0` drops Aquarium tables and their data and requires separate approval. The normal Local `down` command preserves volumes.
