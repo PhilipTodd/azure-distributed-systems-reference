@@ -1,4 +1,4 @@
-﻿using ParameterPilot.Aquarium.Domain.Common;
+using ParameterPilot.Aquarium.Domain.Common;
 
 namespace ParameterPilot.Aquarium.Application.Abstractions;
 
@@ -19,16 +19,14 @@ public readonly record struct IdempotencyKey
             throw new DomainException("idempotency-key-required", "Idempotency-Key is required.");
         }
 
-        var trimmed = value.Trim();
-
-        if (trimmed.Length is < MinLength or > MaxLength)
+        if (value.Length is < MinLength or > MaxLength)
         {
             throw new DomainException(
                 "idempotency-key-invalid",
                 $"Idempotency-Key must be between {MinLength} and {MaxLength} characters.");
         }
 
-        Value = trimmed;
+        Value = value;
     }
 
     public override string ToString() => Value;
