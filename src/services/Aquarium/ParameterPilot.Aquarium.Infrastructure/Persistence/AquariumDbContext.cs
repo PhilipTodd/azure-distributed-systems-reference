@@ -44,7 +44,7 @@ public sealed class AquariumDbContext(DbContextOptions<AquariumDbContext> option
             tank.Ignore(x => x.DomainEvents);
             tank.Ignore(x => x.ParameterSelections);
             tank.OwnsOne(x => x.Name,
-                name => name.Property(x => x.Value).HasColumnName("Name").HasMaxLength(100));
+                name => name.Property(x => x.Value).HasColumnName("Name").HasMaxLength(TankName.MaxLength * 2));
             tank.Navigation(x => x.Name).IsRequired();
             tank.OwnsOne(x => x.TimeZone,
                 zone => zone.Property(x => x.IanaId).HasColumnName("TimeZone").HasMaxLength(100));

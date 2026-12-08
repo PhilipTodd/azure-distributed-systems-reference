@@ -62,7 +62,7 @@ From the repository root, generate SQL with the pinned EF tool and review the sc
 $aquariumEfTools = Join-Path $env:TEMP 'parameter-pilot-ef-10.0.14'
 dotnet tool install dotnet-ef --version 10.0.14 --tool-path $aquariumEfTools
 $aquariumRoot = 'src/services/Aquarium'
-$aquariumSql = Join-Path $env:TEMP 'parameter-pilot-aquarium-initial.sql'
+$aquariumSql = Join-Path $env:TEMP 'parameter-pilot-aquarium-migrations.sql'
 & "$aquariumEfTools/dotnet-ef.exe" migrations script --idempotent `
   --project "$aquariumRoot/ParameterPilot.Aquarium.Infrastructure" `
   --startup-project "$aquariumRoot/ParameterPilot.Aquarium.Api" `
@@ -121,4 +121,19 @@ Provide the Aquarium runtime connection through `ConnectionStrings__Aquarium` or
 
 The UI read and write policies require the configured UI client and their corresponding delegated scope. The Tracking policy requires the configured Tracking client and `Aquarium.Read`. Use that policy for the future API-025 route and retain its independent tank ownership check. Resolve the internal user after the route policy succeeds. Resolution looks up the validated `tid` and `oid` in Aquarium SQL and fails closed if there is no mapping. The lookup uses the existing unique key and performs no account creation.
 
-Run the API tests with `dotnet test tests/Aquarium/ParameterPilot.Aquarium.Api.Tests` from the repository root or use Visual Studio Test Explorer. They use signed synthetic tokens with in-memory discovery metadata and verification keys. The Local SQL test verifies the persisted mapping under the scoped runtime principal. This checkpoint adds no protected product route and does not repeat Stage 1 interactive sign-in or the Tracking token exchange.
+Run the API tests with `dotnet test tests/Aquarium/ParameterPilot.Aquarium.Api.Tests` from the repository root or use Visual Studio Test Explorer. They use signed synthetic tokens with in-memory discovery metadata and verification keys. The Local SQL test verifies the persisted mapping under the scoped runtime principal.
+
+### Protected profile and tank routes
+
+| Method and route | Required UI scope |
+| --- | --- |
+| `GET /api/v1/me/profile` | `Aquarium.Read` |
+| `PUT /api/v1/me/profile` | `Aquarium.Write` |
+| `POST /api/v1/tanks` | `Aquarium.Write` |
+| `GET /api/v1/tanks/{tankId}` | `Aquarium.Read` |
+
+The profile update accepts an explicit `measurementSystem`. Tank creation requires a completed profile and a single `Idempotency-Key` header. An identical replay returns the original `201`, resource location, ETag and body. A conflicting reuse returns `409`. Both absent and cross-owner tank reads return the same `404`. Write requests use uncompressed UTF-8 JSON and are limited to 64 KiB.
+
+Regenerate and review the Local migration SQL before running the SQL-backed API test. The `WidenTankNameForUnicode` migration allows 100 Unicode code points to round-trip when some need two UTF-16 code units. The reverse migration refuses to shrink the column while any stored name exceeds the previous width.
+
+With the Local SQL fixture running and `PP_AQUARIUM_TEST_SQL` set as shown above, run `dotnet test tests/Aquarium/ParameterPilot.Aquarium.Api.Tests` or use Test Explorer. The opt-in test exercises the actual API host and SQL stores with synthetic signed tokens and fixture rows. The other API cases can run without SQL. Live customer sign-in and the Tracking token exchange are outside this test run.

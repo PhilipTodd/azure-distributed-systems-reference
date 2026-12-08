@@ -12,6 +12,8 @@ public static class AquariumPersistence
             AquariumDbContext.ConfigureSqlServer(options, connectionString ??
                 throw new InvalidOperationException("The Aquarium SQL connection is not configured.")));
         services.AddScoped<IUserIdentityStore, SqlUserIdentityStore>();
+        services.AddScoped<IUserProfileStore, SqlUserProfileStore>();
+        services.AddScoped<ITankStore, SqlTankStore>();
         return services;
     }
 }
