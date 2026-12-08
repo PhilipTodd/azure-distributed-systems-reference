@@ -1,4 +1,4 @@
-﻿using ParameterPilot.Aquarium.Domain.Common;
+using ParameterPilot.Aquarium.Domain.Common;
 using ParameterPilot.Aquarium.Domain.Tanks;
 using ParameterPilot.Aquarium.Domain.Users;
 using Xunit;
@@ -141,8 +141,9 @@ public sealed class TankTests
     [InlineData(0)]
     [InlineData(-10.5)]
     [InlineData(0.0000001)]
+    [InlineData(1.2345678)]
     [InlineData(1_000_000.01)]
-    public void WaterVolume_OutsideValidRange_ThrowsDomainException(decimal invalidAmount)
+    public void WaterVolume_OutsideValidRangeOrPrecision_ThrowsDomainException(decimal invalidAmount)
     {
         var ex = Assert.Throws<DomainException>(() => new WaterVolume(invalidAmount, VolumeUnit.Litres));
         Assert.Equal("tank-volume-out-of-range", ex.Code);

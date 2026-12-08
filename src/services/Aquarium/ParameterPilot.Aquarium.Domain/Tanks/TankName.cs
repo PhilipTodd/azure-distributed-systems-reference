@@ -1,4 +1,4 @@
-﻿using ParameterPilot.Aquarium.Domain.Users;
+using ParameterPilot.Aquarium.Domain.Users;
 using ParameterPilot.Aquarium.Domain.Common;
 
 namespace ParameterPilot.Aquarium.Domain.Tanks;
@@ -22,7 +22,7 @@ public sealed record TankName
 
         var trimmed = value.Trim();
 
-        if (trimmed.Length is < MinLength or > MaxLength)
+        if (trimmed.EnumerateRunes().Count() is < MinLength or > MaxLength)
         {
             throw new DomainException(
                 "tank-name-length-invalid",

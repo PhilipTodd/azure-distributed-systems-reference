@@ -1,4 +1,4 @@
-﻿using ParameterPilot.Aquarium.Domain.Users;
+using ParameterPilot.Aquarium.Domain.Users;
 using ParameterPilot.Aquarium.Domain.Common;
 
 namespace ParameterPilot.Aquarium.Domain.Tanks;
@@ -28,11 +28,11 @@ public sealed record WaterVolume
 
     public WaterVolume(decimal amount, VolumeUnit unit)
     {
-        if (amount is < MinAmount or > MaxAmount)
+        if (amount is < MinAmount or > MaxAmount || amount % MinAmount != 0)
         {
             throw new DomainException(
                 "tank-volume-out-of-range",
-                $"Estimated operating water volume must be between {MinAmount} and {MaxAmount}.");
+                $"Estimated operating water volume must be between {MinAmount} and {MaxAmount} with at most six decimal places.");
         }
 
         if (!Enum.IsDefined(unit))
