@@ -41,3 +41,14 @@ Proposed CloudEvents-style JSON envelope. The body must identify event version, 
 ```
 
 Required validation cases: missing fields, invalid format, unknown additive field, incompatible version, duplicate delivery and stale entity revision. Do not treat format annotations as enforced unless validator settings enable them.
+
+## Aquarium outbox events
+
+The approved first Aquarium publications use structured CloudEvents JSON on `aquarium-events`. Service Bus `MessageId` and envelope `id` use the persisted outbox GUID. The transport `Subject` is the catalogue label, and the content type is `application/cloudevents+json`.
+
+| Catalogue label | CloudEvents type |
+| --- | --- |
+| `TankCreated.v1` | `com.parameterpilot.tank.created.v1` |
+| `TankParameterDefinitionsUpdated.v1` | `com.parameterpilot.tank.parameter-definitions.updated.v1` |
+
+The envelope uses `specversion` `1.0`, source `/parameter-pilot/aquarium`, subject `tanks/{tankId}`, the UTC time recorded with the outbox row, and `datacontenttype` `application/json`. Event data contains only `tankId` and `revision`. Tank creation has revision 1. Older outbox rows have no correlation or causation identifier, so those extension fields are omitted. Consumers deduplicate by event ID and use tank revision to ignore stale state. No subscription or consumer is introduced by the relay.
