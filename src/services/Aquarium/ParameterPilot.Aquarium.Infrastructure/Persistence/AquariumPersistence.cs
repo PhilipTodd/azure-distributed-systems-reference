@@ -1,3 +1,4 @@
+using ParameterPilot.Aquarium.Application.Features.ParameterDefinitions;
 using Microsoft.Extensions.DependencyInjection;
 using ParameterPilot.Aquarium.Application.Abstractions;
 
@@ -14,6 +15,7 @@ public static class AquariumPersistence
         services.AddScoped<IUserIdentityStore, SqlUserIdentityStore>();
         services.AddScoped<IUserProfileStore, SqlUserProfileStore>();
         services.AddScoped<ITankStore, SqlTankStore>();
+        services.AddScoped<IParameterDefinitionStore, SqlParameterDefinitionStore>();
         return services;
     }
 }

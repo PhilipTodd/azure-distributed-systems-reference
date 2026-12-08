@@ -46,6 +46,13 @@ GRANT SELECT, INSERT ON [Aquarium].[Tanks] TO [AquariumLocalRuntime];
 GRANT SELECT, INSERT ON [Aquarium].[TankAccess] TO [AquariumLocalRuntime];
 GRANT SELECT, INSERT ON [Aquarium].[TankCreationRequests] TO [AquariumLocalRuntime];
 GRANT INSERT ON [Aquarium].[Outbox] TO [AquariumLocalRuntime];
+IF OBJECT_ID(N'[Aquarium].[TankParameterSelections]', N'U') IS NOT NULL
+BEGIN
+    GRANT SELECT, INSERT, DELETE ON [Aquarium].[TankParameterSelections] TO [AquariumLocalRuntime];
+    GRANT UPDATE ON [Aquarium].[Tanks] ([Revision], [UpdatedAtUtc]) TO [AquariumLocalRuntime];
+    GRANT SELECT ON [Aquarium].[ParameterDefinitions] TO [AquariumLocalRuntime];
+    GRANT SELECT ON [Aquarium].[ParameterDefinitionRevisions] TO [AquariumLocalRuntime];
+END;
 SELECT [MigrationId] FROM [Aquarium].[__EFMigrationsHistory];
 GO
 '@

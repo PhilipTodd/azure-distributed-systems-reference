@@ -72,6 +72,24 @@ namespace ParameterPilot.Aquarium.Infrastructure.Persistence.Migrations
                     b.ToTable("TankAccess", "Aquarium");
                 });
 
+            modelBuilder.Entity("ParameterPilot.Aquarium.Domain.Tanks.TankParameterSelection", b =>
+                {
+                    b.Property<Guid>("TankId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ParameterDefinitionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("SelectedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("TankId", "ParameterDefinitionId");
+
+                    b.HasIndex("ParameterDefinitionId");
+
+                    b.ToTable("TankParameterSelections", "Aquarium");
+                });
+
             modelBuilder.Entity("ParameterPilot.Aquarium.Domain.Users.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -93,6 +111,36 @@ namespace ParameterPilot.Aquarium.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("Users", "Aquarium");
+                });
+
+            modelBuilder.Entity("ParameterPilot.Aquarium.Infrastructure.Persistence.DefinitionRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ParameterDefinitions", "Aquarium");
+                });
+
+            modelBuilder.Entity("ParameterPilot.Aquarium.Infrastructure.Persistence.DefinitionRevisionRecord", b =>
+                {
+                    b.Property<Guid>("DefinitionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RulesJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("DefinitionId", "Revision");
+
+                    b.ToTable("ParameterDefinitionRevisions", "Aquarium");
                 });
 
             modelBuilder.Entity("ParameterPilot.Aquarium.Infrastructure.Persistence.OutboxMessage", b =>
@@ -236,6 +284,21 @@ namespace ParameterPilot.Aquarium.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("ParameterPilot.Aquarium.Domain.Tanks.TankParameterSelection", b =>
+                {
+                    b.HasOne("ParameterPilot.Aquarium.Infrastructure.Persistence.DefinitionRecord", null)
+                        .WithMany()
+                        .HasForeignKey("ParameterDefinitionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ParameterPilot.Aquarium.Domain.Tanks.Tank", null)
+                        .WithMany("ParameterSelections")
+                        .HasForeignKey("TankId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("ParameterPilot.Aquarium.Domain.Users.User", b =>
                 {
                     b.OwnsOne("ParameterPilot.Aquarium.Domain.Users.ExternalIdentity", "ExternalIdentity", b1 =>
@@ -270,6 +333,15 @@ namespace ParameterPilot.Aquarium.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("ParameterPilot.Aquarium.Infrastructure.Persistence.DefinitionRevisionRecord", b =>
+                {
+                    b.HasOne("ParameterPilot.Aquarium.Infrastructure.Persistence.DefinitionRecord", null)
+                        .WithMany()
+                        .HasForeignKey("DefinitionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("ParameterPilot.Aquarium.Infrastructure.Persistence.TankCreationRecord", b =>
                 {
                     b.HasOne("ParameterPilot.Aquarium.Domain.Tanks.Tank", null)
@@ -282,6 +354,8 @@ namespace ParameterPilot.Aquarium.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("ParameterPilot.Aquarium.Domain.Tanks.Tank", b =>
                 {
                     b.Navigation("AccessGrants");
+
+                    b.Navigation("ParameterSelections");
                 });
 #pragma warning restore 612, 618
         }

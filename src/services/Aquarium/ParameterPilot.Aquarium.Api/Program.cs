@@ -1,3 +1,4 @@
+using ParameterPilot.Aquarium.Application.Features.ParameterDefinitions;
 using ParameterPilot.Aquarium.Api.Auth;
 using ParameterPilot.Aquarium.Api.Endpoints;
 using ParameterPilot.Aquarium.Api.Middleware;
@@ -7,6 +8,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddAquariumAuthentication(builder.Configuration);
 builder.Services.AddAquariumPersistence(builder.Configuration.GetConnectionString("Aquarium"));
 builder.Services.AddAquariumUseCases();
+builder.Services.AddScoped<ParameterDefinitionsHandler>();
 AquariumErrors.AddAquariumErrors(builder.Services);
 
 var app = builder.Build();
@@ -16,7 +18,7 @@ app.UseStatusCodePages(AquariumErrors.WriteStatusAsync);
 app.UseHttpsRedirection();
 app.Use(async (context, next) =>
 {
-    if (context.Request.Path.StartsWithSegments("/api/v1"))
+    if (context.Request.Path.StartsWithSegments("/api/v1") || context.Request.Path.StartsWithSegments("/internal/v1"))
     {
         context.Response.OnStarting(() =>
         {
@@ -31,6 +33,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapAquariumEndpoints();
+app.MapParameterDefinitionEndpoints();
 
 if (app.Environment.IsDevelopment())
 {
