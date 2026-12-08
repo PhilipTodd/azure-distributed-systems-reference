@@ -27,8 +27,10 @@ public sealed class LocalSqlTests
             .Options;
 
         var now = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
-        var owner = User.Register(UserId.New(), new ExternalIdentity("local-tests", Guid.NewGuid().ToString()), now);
+        var owner = User.Register(UserId.New(), new ExternalIdentity(Guid.NewGuid().ToString("D"), Guid.NewGuid().ToString("D")), now);
         var otherId = UserId.New();
+        var secondTenantUser = User.Register(UserId.New(),
+            new ExternalIdentity(Guid.NewGuid().ToString("D"), owner.ExternalIdentity.ObjectId), now);
         var key = new IdempotencyKey(Guid.NewGuid().ToString("N"));
         var name = new TankName($"Local test {key.Value}");
         var zone = new TankTimeZone("Australia/Sydney");
@@ -36,7 +38,7 @@ public sealed class LocalSqlTests
         var fingerprint = new TankCreationRequestFingerprint(name.Value, WaterType.Marine, zone.IanaId, volume.Amount, volume.Unit);
 
         await using var admin = new AquariumDbContext(options);
-        admin.Add(owner);
+        admin.AddRange(owner, secondTenantUser);
         await admin.SaveChangesAsync(cancellationToken);
 
         async Task<AquariumDbContext> OpenRuntimeAsync()
@@ -58,6 +60,13 @@ public sealed class LocalSqlTests
         try
         {
             await using var runtime = await OpenRuntimeAsync();
+            var identities = new SqlUserIdentityStore(runtime);
+            Assert.Equal(owner.Id, await identities.FindUserIdAsync(owner.ExternalIdentity, cancellationToken));
+            Assert.Equal(secondTenantUser.Id,
+                await identities.FindUserIdAsync(secondTenantUser.ExternalIdentity, cancellationToken));
+            var unknownIdentity = new ExternalIdentity(Guid.NewGuid().ToString("D"), owner.ExternalIdentity.ObjectId);
+            Assert.Null(await identities.FindUserIdAsync(unknownIdentity, cancellationToken));
+
             var profiles = new SqlUserProfileStore(runtime);
             var profile = Assert.IsType<User>(await profiles.LoadAsync(owner.Id, cancellationToken));
             profile.SetMeasurementPreference(MeasurementSystem.Metric, now);
@@ -85,7 +94,7 @@ public sealed class LocalSqlTests
             Assert.Null(await secondStore.FindOwnedByIdAsync(created.Id, otherId, cancellationToken));
             Assert.Null(await secondStore.FindOwnedByIdAsync(TankId.New(), owner.Id, cancellationToken));
 
-            var unknown = User.Register(otherId, new ExternalIdentity("local-tests", Guid.NewGuid().ToString()), now);
+            var unknown = User.Register(otherId, new ExternalIdentity(Guid.NewGuid().ToString("D"), Guid.NewGuid().ToString("D")), now);
             unknown.SetMeasurementPreference(MeasurementSystem.Metric, now);
             var rejected = Tank.Create(TankId.New(), unknown, name, WaterType.Marine, zone, volume, now);
             await using var failureContext = await OpenRuntimeAsync();
@@ -118,7 +127,7 @@ public sealed class LocalSqlTests
             await admin.Database.ExecuteSqlInterpolatedAsync($"""
                 DELETE FROM [Aquarium].[Outbox] WHERE [Payload] LIKE {outboxMarker};
                 DELETE FROM [Aquarium].[Tanks] WHERE [OwnerUserId] = {ownerValue};
-                DELETE FROM [Aquarium].[Users] WHERE [Id] = {ownerValue};
+                DELETE FROM [Aquarium].[Users] WHERE [Id] IN ({ownerValue}, {secondTenantUser.Id.Value});
                 """, CancellationToken.None);
         }
     }

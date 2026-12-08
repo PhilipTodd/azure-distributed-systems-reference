@@ -1,4 +1,4 @@
-﻿using ParameterPilot.Aquarium.Domain.Users;
+using ParameterPilot.Aquarium.Domain.Users;
 
 namespace ParameterPilot.Aquarium.Application.Abstractions;
 
@@ -8,5 +8,5 @@ namespace ParameterPilot.Aquarium.Application.Abstractions;
 /// </summary>
 public interface ICurrentUserAccessor
 {
-    UserId GetRequiredUserId();
+    Task<UserId> GetRequiredUserIdAsync(CancellationToken cancellationToken = default);
 }

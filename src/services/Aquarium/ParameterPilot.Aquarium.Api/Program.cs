@@ -1,12 +1,15 @@
-var builder = WebApplication.CreateBuilder(args);
+using ParameterPilot.Aquarium.Api.Auth;
+using ParameterPilot.Aquarium.Infrastructure.Persistence;
 
-// Add services to the container.
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddAquariumAuthentication(builder.Configuration);
+builder.Services.AddAquariumPersistence(builder.Configuration.GetConnectionString("Aquarium"));
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
-
 app.UseHttpsRedirection();
+app.UseAuthentication();
+app.UseAuthorization();
 
 if (app.Environment.IsDevelopment())
 {
@@ -14,4 +17,3 @@ if (app.Environment.IsDevelopment())
 }
 
 app.Run();
-

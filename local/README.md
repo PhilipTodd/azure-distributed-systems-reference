@@ -100,3 +100,25 @@ try {
 ```
 
 If application fails, capture the SQL error and check `[Aquarium].[__EFMigrationsHistory]` and the actual tables before retrying. The idempotent script skips recorded migrations. For a failed migration whose changes were rolled back, rerun the corrected and reviewed script. If history and objects disagree, or Local data needs to be preserved, restore a known-good Local database backup or review a corrective migration before making further changes. Rolling the initial migration back to `0` drops Aquarium tables and their data and requires separate approval. The normal Local `down` command preserves volumes.
+
+## Aquarium External ID validation
+
+Aquarium uses the customer tenant and the API, UI and Tracking registrations in the [registration evidence](../docs/infrastructure/evidence/customer-registrations-2026-11-03.json). Supply these nonsecret settings through the API configuration. For Local Visual Studio, add this section to the ignored `ParameterPilot.Aquarium.Api/appsettings.Development.json` in the Aquarium source folder.
+
+```json
+{
+  "ExternalIdentity": {
+    "Instance": "https://parameterpilotdev.ciamlogin.com/",
+    "TenantId": "0e9365ce-9928-49a0-a455-73c5ad29cf34",
+    "ClientId": "bcbab13c-f80e-4dc3-8e12-f94bc2491461",
+    "UiClientId": "fc5f67a2-e6a2-4e3f-a49b-2b2410a6060b",
+    "TrackingClientId": "df2085cf-7b78-4c21-99fb-70f46b48490a"
+  }
+}
+```
+
+Provide the Aquarium runtime connection through `ConnectionStrings__Aquarium` or the corresponding secret-backed configuration. The administrator fixture connection in `PP_AQUARIUM_TEST_SQL` is for SQL integration tests. An API without External ID settings can still report Development liveness and rejects bearer credentials.
+
+The UI read and write policies require the configured UI client and their corresponding delegated scope. The Tracking policy requires the configured Tracking client and `Aquarium.Read`. Use that policy for the future API-025 route and retain its independent tank ownership check. Resolve the internal user after the route policy succeeds. Resolution looks up the validated `tid` and `oid` in Aquarium SQL and fails closed if there is no mapping. The lookup uses the existing unique key and performs no account creation.
+
+Run the API tests with `dotnet test tests/Aquarium/ParameterPilot.Aquarium.Api.Tests` from the repository root or use Visual Studio Test Explorer. They use signed synthetic tokens with in-memory discovery metadata and verification keys. The Local SQL test verifies the persisted mapping under the scoped runtime principal. This checkpoint adds no protected product route and does not repeat Stage 1 interactive sign-in or the Tracking token exchange.

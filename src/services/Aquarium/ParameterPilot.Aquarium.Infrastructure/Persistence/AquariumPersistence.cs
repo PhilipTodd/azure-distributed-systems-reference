@@ -1,0 +1,17 @@
+using Microsoft.Extensions.DependencyInjection;
+using ParameterPilot.Aquarium.Application.Abstractions;
+
+namespace ParameterPilot.Aquarium.Infrastructure.Persistence;
+
+public static class AquariumPersistence
+{
+    public static IServiceCollection AddAquariumPersistence(
+        this IServiceCollection services, string? connectionString)
+    {
+        services.AddDbContext<AquariumDbContext>(options =>
+            AquariumDbContext.ConfigureSqlServer(options, connectionString ??
+                throw new InvalidOperationException("The Aquarium SQL connection is not configured.")));
+        services.AddScoped<IUserIdentityStore, SqlUserIdentityStore>();
+        return services;
+    }
+}
