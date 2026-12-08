@@ -151,3 +151,24 @@ Regenerate the reviewed migration SQL and apply it to Local SQL before running t
 Use the ETag from the tank GET or the last successful selection PUT as the next selection request's `If-Match`. An empty selection is allowed. Discovery returns the current rules for active selected definitions. For API-025, submit definition ID and revision pairs in one request. The caller must own the tank and have completed their profile. A stale revision returns `409`. An inactive, unknown or unselected definition makes the entire batch ineligible.
 
 Run the Aquarium API tests with `PP_AQUARIUM_TEST_SQL` configured as above to exercise the three endpoints through the real API host against Local SQL. The test uses signed synthetic UI and Tracking tokens and the Local runtime principal. A live Tracking token exchange and deployment require separate verification.
+
+### Aquarium outbox worker
+
+The isolated .NET 10 Functions project contains the `PublishAquariumOutbox` timer. Review and apply the latest Aquarium migration SQL before testing the relay. `AddAquariumOutboxRelayState` adds a filtered pending index, restart-safe leases and publication state. The migration runner grants the Local worker permission to execute the claim and finish procedures. It gives the worker no direct access to tables.
+
+With the same `PP_AQUARIUM_TEST_SQL` setting used above, run `dotnet test tests/Aquarium/ParameterPilot.Aquarium.Worker.Tests`. Its opt-in SQL test uses an isolated, disposable database created on the verified loopback SQL instance and a recording Service Bus sender. It checks SQL permissions, competing claims, broker outage, poison handling, and recovery from a send that completed before SQL acknowledgement. The other tests inspect the actual messages constructed by the Service Bus adapter.
+
+#### Configuration for a later activation
+
+| Setting | Value or purpose |
+| --- | --- |
+| `FUNCTIONS_WORKER_RUNTIME` | `dotnet-isolated` on Functions v4. |
+| `AzureWebJobs.PublishAquariumOutbox.Disabled` | Keep `true` while reviewing deployment and permissions. |
+| `AquariumOutboxSchedule` | Proposed starting schedule `0 */1 * * * *` in UTC. |
+| `AzureWebJobsStorage` or identity-based equivalent | Functions host storage, configured separately from the Aquarium database. |
+| `ConnectionStrings__Aquarium` | Aquarium SQL connection using the worker's managed identity for Development. |
+| `AquariumOutbox__ServiceBusNamespace` | Fully qualified namespace. The worker sends to `aquarium-events` using its managed identity. |
+
+Before activation, verify the runtime, timer extension, Always On and headroom on the existing dedicated plan, and effective access for the worker's own identity. Grant Service Bus Data Sender on the topic and SQL execute on only `[Aquarium].[ClaimOutboxMessage]` and `[Aquarium].[FinishOutboxMessage]`. This change carries no deployment, queue/subscription provisioning or role assignment in Development.
+
+Each tick processes at most ten events, with a 20-second send deadline per event and a two-minute lease. Failed sends retry with jittered backoff up to 15 minutes. A crash after broker acceptance can cause duplicate delivery with the same message ID. The relay retains published and quarantined records. Inspect the failure code and message ID under operator access. Once a poison issue is corrected, review a targeted replay that preserves the original ID and records the operator, reason, and result. The migration refuses to roll back after relay attempts exist, so preserve publication state in any recovery.

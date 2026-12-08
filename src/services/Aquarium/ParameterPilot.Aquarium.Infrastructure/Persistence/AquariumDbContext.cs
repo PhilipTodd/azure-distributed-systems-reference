@@ -103,6 +103,11 @@ public sealed class AquariumDbContext(DbContextOptions<AquariumDbContext> option
             message.HasKey(x => x.Id);
             message.Property(x => x.Id).ValueGeneratedNever();
             message.Property(x => x.Type).HasMaxLength(100);
+            message.Property(x => x.AttemptCount).HasDefaultValue(0).ValueGeneratedNever();
+            message.Property(x => x.LastFailureCode).HasMaxLength(80);
+            message.HasIndex(x => new { x.OccurredAtUtc, x.Id })
+                .HasFilter("[PublishedAtUtc] IS NULL AND [QuarantinedAtUtc] IS NULL")
+                .IncludeProperties(x => new { x.PublishedAtUtc, x.QuarantinedAtUtc, x.NextAttemptAtUtc, x.LeaseUntilUtc });
         });
     }
 

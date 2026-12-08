@@ -6,9 +6,11 @@
     <Project Path="src/services/Aquarium/ParameterPilot.Aquarium.Application/ParameterPilot.Aquarium.Application.csproj" Id="314c9706-946b-4ded-941d-b6313a89f89b" />
     <Project Path="src/services/Aquarium/ParameterPilot.Aquarium.Domain/ParameterPilot.Aquarium.Domain.csproj" Id="341888d2-5bc1-46b6-a17e-8ad4fa23aba0" />
     <Project Path="src/services/Aquarium/ParameterPilot.Aquarium.Infrastructure/ParameterPilot.Aquarium.Infrastructure.csproj" Id="3be9a46e-0911-4797-bb41-6b1c92afd7f3" />
+    <Project Path="src/services/Aquarium/ParameterPilot.Aquarium.Worker/ParameterPilot.Aquarium.Worker.csproj" />
   </Folder>
   <Project Path="tests/Aquarium/ParameterPilot.Aquarium.Api.Tests/ParameterPilot.Aquarium.Api.Tests.csproj" />
   <Project Path="tests/Aquarium/ParameterPilot.Aquarium.Application.Tests/ParameterPilot.Aquarium.Application.Tests.csproj" Id="f239b604-5852-44c4-958f-255bc7890da8" />
   <Project Path="tests/Aquarium/ParameterPilot.Aquarium.Domain.Tests/ParameterPilot.Aquarium.Domain.Tests.csproj" Id="8de5bbdb-1308-4726-a1ab-5e64f0782576" />
   <Project Path="tests/Aquarium/ParameterPilot.Aquarium.Infrastructure.Tests/ParameterPilot.Aquarium.Infrastructure.Tests.csproj" />
+  <Project Path="tests/Aquarium/ParameterPilot.Aquarium.Worker.Tests/ParameterPilot.Aquarium.Worker.Tests.csproj" />
 </Solution>

@@ -15,6 +15,7 @@ Version: 0.2 | Date: 20 October 2026 | Status: Proposed
 | EVT-009 | EntitlementChanged.v1 | Aquarium | Advisor |
 | EVT-010 | AdviceCompleted.v1 | Advisor | Approved notification/projection |
 | EVT-011 | UserDeletionRequested.v1 | Aquarium | All data owners |
+| EVT-012 | TankParameterDefinitionsUpdated.v1 | Aquarium | No consumer assigned |
 
 GenerateAdvice.v1 is a command on a separate queue, not an event claiming completed work. Catalogue entries do not imply deployed consumers. Detailed deletion completion acknowledgements need design before that workflow.
 

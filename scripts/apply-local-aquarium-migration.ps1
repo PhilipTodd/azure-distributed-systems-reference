@@ -28,14 +28,14 @@ IF DATABASE_PRINCIPAL_ID(N'AquariumLocalMigrator') IS NULL
     CREATE USER [AquariumLocalMigrator] WITHOUT LOGIN;
 IF DATABASE_PRINCIPAL_ID(N'AquariumLocalRuntime') IS NULL
     CREATE USER [AquariumLocalRuntime] WITHOUT LOGIN;
-GRANT CREATE TABLE TO [AquariumLocalMigrator];
+GRANT CREATE TABLE, CREATE PROCEDURE TO [AquariumLocalMigrator];
 GRANT ALTER, REFERENCES, SELECT, INSERT, UPDATE, DELETE ON SCHEMA::[Aquarium] TO [AquariumLocalMigrator];
 DENY ALTER ON SCHEMA::[Aquarium] TO [AquariumLocalRuntime];
 GO
 '@
 
 $migration = Get-Content -LiteralPath $ReviewedMigrationSql -Raw
-Invoke-LocalSql ("USE [ReferenceProjectsDb];`nGO`nEXECUTE AS USER = 'AquariumLocalMigrator';`nGO`n" + $migration + "`nGO`nREVERT;`nGO")
+Invoke-LocalSql ("USE [ReferenceProjectsDb];`nGO`nSET QUOTED_IDENTIFIER ON;`nSET ANSI_NULLS ON;`nSET ANSI_PADDING ON;`nSET ANSI_WARNINGS ON;`nSET ARITHABORT ON;`nSET CONCAT_NULL_YIELDS_NULL ON;`nSET NUMERIC_ROUNDABORT OFF;`nSET XACT_ABORT ON;`nGO`nEXECUTE AS USER = 'AquariumLocalMigrator';`nGO`n" + $migration + "`nGO`nREVERT;`nGO")
 
 Invoke-LocalSql @'
 USE [ReferenceProjectsDb];
@@ -52,6 +52,13 @@ BEGIN
     GRANT UPDATE ON [Aquarium].[Tanks] ([Revision], [UpdatedAtUtc]) TO [AquariumLocalRuntime];
     GRANT SELECT ON [Aquarium].[ParameterDefinitions] TO [AquariumLocalRuntime];
     GRANT SELECT ON [Aquarium].[ParameterDefinitionRevisions] TO [AquariumLocalRuntime];
+END;
+IF OBJECT_ID(N'[Aquarium].[ClaimOutboxMessage]', N'P') IS NOT NULL
+BEGIN
+    IF DATABASE_PRINCIPAL_ID(N'AquariumLocalOutboxWorker') IS NULL
+        CREATE USER [AquariumLocalOutboxWorker] WITHOUT LOGIN;
+    GRANT EXECUTE ON [Aquarium].[ClaimOutboxMessage] TO [AquariumLocalOutboxWorker];
+    GRANT EXECUTE ON [Aquarium].[FinishOutboxMessage] TO [AquariumLocalOutboxWorker];
 END;
 SELECT [MigrationId] FROM [Aquarium].[__EFMigrationsHistory];
 GO
