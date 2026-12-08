@@ -42,7 +42,8 @@ public sealed class AquariumDbContext(DbContextOptions<AquariumDbContext> option
             tank.Property(x => x.Revision).IsConcurrencyToken();
             tank.HasOne<User>().WithMany().HasForeignKey(x => x.OwnerUserId).OnDelete(DeleteBehavior.Restrict);
             tank.Ignore(x => x.DomainEvents);
-            tank.Ignore(x => x.ParameterSelections);
+            tank.HasMany(x => x.ParameterSelections).WithOne().HasForeignKey(x => x.TankId);
+            tank.Navigation(x => x.ParameterSelections).HasField("_parameterSelections");
             tank.OwnsOne(x => x.Name,
                 name => name.Property(x => x.Value).HasColumnName("Name").HasMaxLength(TankName.MaxLength * 2));
             tank.Navigation(x => x.Name).IsRequired();
@@ -56,6 +57,29 @@ public sealed class AquariumDbContext(DbContextOptions<AquariumDbContext> option
             });
             tank.HasMany(x => x.AccessGrants).WithOne().HasForeignKey(x => x.TankId);
             tank.Navigation(x => x.AccessGrants).HasField("_accessGrants");
+        });
+
+        model.Entity<DefinitionRecord>(definition =>
+        {
+            definition.ToTable("ParameterDefinitions");
+            definition.HasKey(x => x.Id);
+            definition.Property(x => x.Id).ValueGeneratedNever();
+        });
+
+        model.Entity<DefinitionRevisionRecord>(revision =>
+        {
+            revision.ToTable("ParameterDefinitionRevisions");
+            revision.HasKey(x => new { x.DefinitionId, x.Revision });
+            revision.HasOne<DefinitionRecord>().WithMany().HasForeignKey(x => x.DefinitionId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        model.Entity<TankParameterSelection>(selection =>
+        {
+            selection.ToTable("TankParameterSelections");
+            selection.HasKey(x => new { x.TankId, x.ParameterDefinitionId });
+            selection.HasOne<DefinitionRecord>().WithMany().HasForeignKey(x => x.ParameterDefinitionId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         model.Entity<TankAccess>(access =>

@@ -1,3 +1,4 @@
+using ParameterPilot.Aquarium.Application.Features.ParameterDefinitions;
 using System.Data.Common;
 using System.Diagnostics;
 using Microsoft.AspNetCore.Diagnostics;
@@ -35,8 +36,12 @@ internal sealed class AquariumErrors : IExceptionHandler
             CurrentUserNotFoundException => (403, "aquarium-user-unavailable"),
             ResourceUnavailableException unavailable => (404, unavailable.Code),
             IdempotencyConflictException => (409, "idempotency-key-payload-conflict"),
+            TankSelectionPreconditionException => (412, "tank-revision-stale"),
+            StaleParameterDefinitionException => (409, "parameter-definition-revision-stale"),
             DbUpdateConcurrencyException => (409, "profile-update-conflict"),
-            DbException or DbUpdateException { InnerException: DbException } => (503, "aquarium-storage-unavailable"),
+            ParameterDefinitionDataUnavailableException or DbException or DbUpdateException { InnerException: DbException } =>
+                (503, context.Request.Path.StartsWithSegments("/internal/v1")
+                    ? "measurement-validation-unavailable" : "aquarium-storage-unavailable"),
             DomainException domain => (422, domain.Code),
             AquariumSemanticException semantic => (422, semantic.Code),
             _ => (500, null)

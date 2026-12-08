@@ -137,3 +137,17 @@ The profile update accepts an explicit `measurementSystem`. Tank creation requir
 Regenerate and review the Local migration SQL before running the SQL-backed API test. The `WidenTankNameForUnicode` migration allows 100 Unicode code points to round-trip when some need two UTF-16 code units. The reverse migration refuses to shrink the column while any stored name exceeds the previous width.
 
 With the Local SQL fixture running and `PP_AQUARIUM_TEST_SQL` set as shown above, run `dotnet test tests/Aquarium/ParameterPilot.Aquarium.Api.Tests` or use Test Explorer. The opt-in test exercises the actual API host and SQL stores with synthetic signed tokens and fixture rows. The other API cases can run without SQL. Live customer sign-in and the Tracking token exchange are outside this test run.
+
+### Parameter selection, discovery and API-025
+
+Regenerate the reviewed migration SQL and apply it to Local SQL before running the SQL-backed API tests. The `AddParameterDefinitions` migration installs all 12 approved built-in definitions at revision 1. Aquarium keeps revision rows separately from the definition's active state and the tank's selection. The Local migration runner grants runtime read access to the catalogue, selection read/write access and the tank revision/timestamp updates needed by this feature.
+
+| Method and route | Caller and scope |
+| --- | --- |
+| `GET /api/v1/tanks/{tankId}/parameter-definitions` | UI with `Aquarium.Read` |
+| `PUT /api/v1/tanks/{tankId}/parameter-definitions/selection` | UI with `Aquarium.Write` |
+| `POST /internal/v1/tanks/{tankId}/measurement-validation-context` | Tracking with delegated `Aquarium.Read` |
+
+Use the ETag from the tank GET or the last successful selection PUT as the next selection request's `If-Match`. An empty selection is allowed. Discovery returns the current rules for active selected definitions. For API-025, submit definition ID and revision pairs in one request. The caller must own the tank and have completed their profile. A stale revision returns `409`. An inactive, unknown or unselected definition makes the entire batch ineligible.
+
+Run the Aquarium API tests with `PP_AQUARIUM_TEST_SQL` configured as above to exercise the three endpoints through the real API host against Local SQL. The test uses signed synthetic UI and Tracking tokens and the Local runtime principal. A live Tracking token exchange and deployment require separate verification.

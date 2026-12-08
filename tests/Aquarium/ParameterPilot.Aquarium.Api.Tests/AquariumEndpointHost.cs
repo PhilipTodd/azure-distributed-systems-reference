@@ -1,3 +1,7 @@
+using System.Data.Common;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using ParameterPilot.Aquarium.Infrastructure.Persistence;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -16,7 +20,7 @@ using ParameterPilot.Aquarium.Domain.Users;
 
 namespace ParameterPilot.Aquarium.Api.Tests;
 
-internal sealed class AquariumEndpointHost(string? connectionString = null) : WebApplicationFactory<Program>
+internal sealed class AquariumEndpointHost(string? connectionString = null, bool useSqlRuntimePrincipal = false) : WebApplicationFactory<Program>
 {
     private const string Tenant = "11111111-1111-1111-1111-111111111111";
     private const string Aquarium = "22222222-2222-2222-2222-222222222222";
@@ -31,6 +35,7 @@ internal sealed class AquariumEndpointHost(string? connectionString = null) : We
     public string OtherRead => Token(Stores.Other.ExternalIdentity.ObjectId, Ui, "Aquarium.Read");
     public string OtherWrite => Token(Stores.Other.ExternalIdentity.ObjectId, Ui, "Aquarium.Write");
     public string TrackingRead => Token(Stores.Owner.ExternalIdentity.ObjectId, Tracking, "Aquarium.Read");
+    public string OtherTrackingRead => Token(Stores.Other.ExternalIdentity.ObjectId, Tracking, "Aquarium.Read");
     public string UnmappedRead => Token(Guid.NewGuid().ToString("D"), Ui, "Aquarium.Read");
 
     public HttpClient CreateSecureClient() => CreateClient(new WebApplicationFactoryClientOptions
@@ -57,6 +62,11 @@ internal sealed class AquariumEndpointHost(string? connectionString = null) : We
             metadata.SigningKeys.Add(new RsaSecurityKey(_rsa) { KeyId = "endpoint-test" });
             services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
                 options.ConfigurationManager = new StaticConfigurationManager<OpenIdConnectConfiguration>(metadata));
+
+            if (useSqlRuntimePrincipal)
+            {
+                services.AddDbContext<AquariumDbContext>(options => options.AddInterceptors(new RuntimePrincipal()));
+            }
 
             if (connectionString is null)
             {
@@ -88,6 +98,17 @@ internal sealed class AquariumEndpointHost(string? connectionString = null) : We
             now.AddMinutes(-2), now.AddMinutes(10),
             new SigningCredentials(new RsaSecurityKey(_rsa) { KeyId = "endpoint-test" }, SecurityAlgorithms.RsaSha256));
         return new JwtSecurityTokenHandler().WriteToken(token);
+    }
+
+    private sealed class RuntimePrincipal : DbConnectionInterceptor
+    {
+        public override async Task ConnectionOpenedAsync(
+            DbConnection connection, ConnectionEndEventData eventData, CancellationToken cancellationToken = default)
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = "EXECUTE AS USER = 'AquariumLocalRuntime'";
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
     }
 
     internal sealed class TestAquariumStores(string tenant) : IUserIdentityStore, IUserProfileStore, ITankStore

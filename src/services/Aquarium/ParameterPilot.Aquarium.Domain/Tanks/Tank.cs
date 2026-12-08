@@ -1,4 +1,4 @@
-﻿using ParameterPilot.Aquarium.Domain.Users;
+using ParameterPilot.Aquarium.Domain.Users;
 using ParameterPilot.Aquarium.Domain.Common;
 
 namespace ParameterPilot.Aquarium.Domain.Tanks;
@@ -8,6 +8,8 @@ public sealed class Tank
     private readonly List<IDomainEvent> _domainEvents = [];
     private readonly List<TankAccess> _accessGrants = [];
     private readonly List<TankParameterSelection> _parameterSelections = [];
+
+    public const int MaxParameterSelections = 50;
 
     public TankId Id { get; private set; }
     public UserId OwnerUserId { get; private set; }
@@ -110,13 +112,12 @@ public sealed class Tank
 
         var distinctIds = parameterDefinitionIds.ToList();
 
-        if (distinctIds.Count == 0)
+        if (distinctIds.Count > MaxParameterSelections || distinctIds.Contains(Guid.Empty))
         {
             throw new DomainException(
-                "tank-parameter-selection-empty",
-                "At least one parameter definition must be selected for the tank.");
+                "tank-parameter-selection-invalid",
+                "Select at most 50 nonempty parameter definition IDs.");
         }
-
         if (distinctIds.Distinct().Count() != distinctIds.Count)
         {
             throw new DomainException(
@@ -126,8 +127,10 @@ public sealed class Tank
 
         var utcNow = nowUtc.ToUniversalTime();
 
-        _parameterSelections.Clear();
-        foreach (var definitionId in distinctIds)
+        var existingIds = _parameterSelections.Select(selection => selection.ParameterDefinitionId).ToHashSet();
+        var requestedIds = distinctIds.ToHashSet();
+        _parameterSelections.RemoveAll(selection => !requestedIds.Contains(selection.ParameterDefinitionId));
+        foreach (var definitionId in distinctIds.Where(id => !existingIds.Contains(id)))
         {
             _parameterSelections.Add(new TankParameterSelection(Id, definitionId, utcNow));
         }
