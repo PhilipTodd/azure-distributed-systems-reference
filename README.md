@@ -1,7 +1,7 @@
 [![CodeQL](https://github.com/PhilipTodd/azure-distributed-systems-reference/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/PhilipTodd/azure-distributed-systems-reference/actions/workflows/codeql.yml)
 
 <p align="center">
-  <img src="docs/assets/images/distributed%20systems-social-media-Horizontal.png" alt="Azure Distributed Systems Reference" width="50%">
+  <img src="docs/public-jekyll-site/assets/images/distributed%20systems-social-media-Horizontal.png" alt="Azure Distributed Systems Reference" width="50%">
 </p>
 
 <h1 align="center">Azure Distributed Systems Reference</h1>

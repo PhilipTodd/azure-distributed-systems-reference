@@ -7,12 +7,17 @@
 
 # Jekyll
 docs/_site/
+docs/public-jekyll-site/_site/
 docs/.jekyll-cache/
+docs/public-jekyll-site/.jekyll-cache/
 docs/.jekyll-metadata
+docs/public-jekyll-site/.jekyll-metadata
 docs/.sass-cache/
+docs/public-jekyll-site/.sass-cache/
 
 # Ruby
 docs/vendor/
+docs/public-jekyll-site/vendor/
 .bundle/
 
 # --- Angular & Frontend Noise ---

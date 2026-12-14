@@ -4,11 +4,12 @@ Jekyll documentation skeleton for three reference projects. Layout, colour, type
 
 Compatible with **local Jekyll** and **GitHub Pages** (no custom plugins).
 
-## Run locally
+## Run locally from the repository root
 
 Requires [Ruby](https://www.ruby-lang.org/) and [Bundler](https://bundler.io/).
 
 ```powershell
+Set-Location docs/public-jekyll-site
 bundle install
 bundle exec jekyll serve
 ```
@@ -43,4 +44,15 @@ Remove the Style guide nav entry in `_data/navigation.yml` when cloning for a re
 
 ## GitHub Pages
 
-This site uses only GitHub Pages-safe plugins (`jekyll-seo-tag`, `jekyll-sitemap`) via the `github-pages` gem. Do not add custom Ruby plugins. Enable Pages from the repository root (or `/docs` if you later move the site there) using the GitHub Actions or "Deploy from a branch" Jekyll workflow.
+The [Pages workflow](../../.github/workflows/deploy-public-jekyll-site.yml) builds only this directory. Keep the custom domain in CNAME and the production URL in _config.yml. Keep baseurl empty so the site remains at the domain root.
+
+From this directory, run the following checks in PowerShell after installing the bundle.
+
+```powershell
+$env:JEKYLL_ENV = "production"
+bundle exec jekyll build --trace
+Remove-Item Env:JEKYLL_ENV
+python ../../tests/test_public_jekyll_site.py
+```
+
+Pull requests build and check the site. To switch publishing, select GitHub Actions in Settings > Pages when the workflow is ready on main. Confirm the existing custom domain and HTTPS settings. Run the workflow on main and verify the home page, navigation and diagrams. Subsequent site changes on main publish automatically.

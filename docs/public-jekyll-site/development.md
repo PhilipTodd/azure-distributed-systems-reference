@@ -288,4 +288,4 @@ ParameterPilot/
 
 ## Accepted delivery authority
 
-[ADR-018](architecture/decisions/adr-018.md) selects GitHub Actions as Parameter Pilot's sole CI/CD authority. Any Azure DevOps pipelines in earlier layout examples are legacy migration references, not the target repository design. Actual observed legacy definitions are infra/pipelines/deploy-infra-dev.yml and deploy-ui-dev.yml. Migration/retirement awaits verified replacement and coordinated cutover; no pipelines were changed by this documentation update. See [delivery specification](engineering/delivery.md).
+[ADR-018]({{ site.project.github.repo }}/blob/main/docs/architecture/decisions/adr-018.md) selects GitHub Actions as Parameter Pilot's sole CI/CD authority. Any Azure DevOps pipelines in earlier layout examples are legacy migration references, not the target repository design. Actual observed legacy definitions are infra/pipelines/deploy-infra-dev.yml and deploy-ui-dev.yml. Migration/retirement awaits verified replacement and coordinated cutover; no pipelines were changed by this documentation update. See [delivery specification]({{ site.project.github.repo }}/blob/main/docs/engineering/delivery.md).
