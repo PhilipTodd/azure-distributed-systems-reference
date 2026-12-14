@@ -1,26 +1,28 @@
 # Asynchronous processing and service-owned workers
 
-Version: 0.4 | Date: 21 October 2026 | Status: Accepted design baseline; implementation settings TBD
+Version: 0.4 | Date: 21 October 2026 | Status: Accepted design baseline with implementation settings pending
 
 Approval: [ASYNC-01–08](../engineering/authorised-decisions-2026-10-20.md). Canonical diagrams remain in [Structurizr](structurizr/workspace.dsl).
 
 ## Write and read semantics
 
-Tank/configuration, measurement, maintenance and observation CRUD is synchronous: validate/authorise -> local state plus outbox transaction -> success. Reads query the owning store, so a saved record does not wait for messaging before becoming readable. Concurrent edits/ETags and duplicate submissions remain contract requirements.
+Create, read, update and delete operations run synchronously for tanks, configuration, measurements, maintenance and observations. The owning service checks access and validates each write. It commits local state and outbox records together before returning success.
 
-A committed write can succeed while Service Bus is unavailable. The owner's outbox relay is a timer/change-feed function, not a Service Bus-triggered loop that needs the unpublished message to start. Relay after broker acceptance can still repeat after a crash; idempotency is mandatory.
+Reads query the owning store, so saved records are available before message delivery. Contracts still need to address concurrent edits, entity tags (ETags) and duplicate submissions.
 
-Advice generation and photo processing use durable asynchronous jobs. Return 202/status Location after durable acceptance; show pending/running/terminal states. A future bulk-ingestion feature needs separate acceptance, job status and backpressure requirements; it is not first-release scope.
+A write can commit during a Service Bus outage. A timer or change feed starts the owning service's outbox relay. The relay never depends on the unpublished message to start. After broker acceptance, a crash can cause the relay to send the same message again. Consumers must handle duplicates safely.
+
+Advice and photo processing use durable asynchronous jobs. After durable acceptance, return 202 with the status Location. Show pending, running and terminal states. Bulk ingestion falls outside the first release. It needs separate approval and requirements for job status and backpressure.
 
 ## Worker responsibilities
 
 | Function App | Owned stores | Initial functions / later work |
 | --- | --- | --- |
-| Aquarium Async Worker | Aquarium SQL | Outbox relay; approved Aquarium deferred tasks/integrations/projections when introduced |
-| Tracking Async Worker | Tracking Cosmos and Blob | Outbox relay; photo command consumer producing accepted WebP derivatives; Tracking-owned status/history |
-| Advisor Async Worker | Advisor PostgreSQL | Outbox relay; advice command consumer; scoped context APIs, pgvector retrieval, Foundry inference, result/quota/snapshot persistence |
+| Aquarium Async Worker | Aquarium SQL | Outbox relay and approved deferred tasks, integrations and projections as needed |
+| Tracking Async Worker | Tracking Cosmos and Blob | Outbox relay, photo commands, approved WebP derivatives, status and history |
+| Advisor Async Worker | Advisor PostgreSQL | Outbox relay, advice commands, scoped context APIs, pgvector, Foundry inference and persistence |
 
-APIs/worker functions share their service's domain/application rules where appropriate, not another service's persistence. Aquarium/Advisor must not append directly to Tracking's history store. A genuine Tracking projection may consume a published event into Tracking-owned data; no such projection is required without a product use case.
+APIs and workers can share domain and application rules within their service. Each service controls its own persistence. Aquarium and Advisor must never append directly to Tracking history. Tracking may consume a published event to build its own projection when a product use case requires it.
 
 ## Terminology
 
@@ -28,7 +30,7 @@ Tracking History Store (formerly Parameter Event Store) holds product history. I
 
 ## Namespace and entity map
 
-One namespace; the following logical entity names are draft contracts, not deployed infrastructure:
+One Service Bus namespace contains the following logical entities. These draft names do not confirm deployment.
 
 | Entity | Sender | Receiver |
 | --- | --- | --- |
@@ -38,48 +40,68 @@ One namespace; the following logical entity names are draft contracts, not deplo
 | tracking-photo-commands queue | Tracking outbox function | Tracking photo function |
 | advisor-advice-commands queue | Advisor outbox function | Advisor advice function |
 
-GenerateAdvice.v1 and ProcessPhoto.v1 are addressed commands. PhotoUploadCompleted.v1 is a fact; do not use both event and command as independent duplicate starts. Other service command queues are added only for approved tasks. Aquarium supports service-addressed handlers when needed; no dummy queue handler is required initially.
+GenerateAdvice.v1 and ProcessPhoto.v1 are commands for specific recipients. PhotoUploadCompleted.v1 records a fact. Never start the same work independently from both a command and an event.
 
-Each subscription gets an intentional event/version filter. Multiple worker instances on the same queue/subscription compete; subscribers needing a copy each require separate subscriptions. Scope send/listen/manage permissions by entity where supported.
+Add command queues only for approved tasks. Aquarium can handle commands when needed. It needs no placeholder handler at startup.
+
+Filter each subscription by event and version. Workers on one queue or subscription compete for messages. Give each subscriber a separate subscription if it needs its own copy. Where the broker supports it, limit send, listen and manage permissions to individual entities.
 
 ## Recovery and backpressure
 
-Persist outbox until safely delivered; deduplicate consumers by stable message/event ID; commit local inbox/state atomically where possible. For long photo/model work, use bounded execution leases, lock renewal and resumable/idempotent handling. Exact timeout, concurrency, prefetch and delivery settings remain TBD.
+Keep outbox records until delivery succeeds. Consumers detect duplicates by stable message or event ID. Where possible, commit local inbox entries and state together.
 
-Use bounded transient retries; dead-letter permanent/exhausted failures with safe reason codes. Replays preserve identity and record operator/reason/outcome. Protect original request snapshots and personal data in payloads/logs. No global order or exactly-once external AI/accounting effect is claimed.
+For long photo or model jobs, use time-limited leases and renew locks. Make processing resumable and idempotent. Timeouts, concurrency, prefetch and delivery settings remain open.
+
+Limit retries to transient failures. After a permanent failure or the last retry, move the message to a dead-letter queue (DLQ). Use safe reason codes. Preserve message identity on replay. Record the operator, reason and outcome.
+
+Protect original request snapshots and personal data in payloads and logs. The design guarantees neither global ordering nor exactly-once effects in external AI or accounting systems.
 
 ## Hosting and scale tradeoff
 
-Three Function Apps initially target the existing shared-platform dedicated App Service Plan. Before deployment verify actual plan ownership, OS/SKU, runtime/extensions, capacity, deployment permissions and Always On. Do not describe it as consumption billing or automatic per-queue independent compute scaling.
+The initial target for all three Function Apps is the platform's existing dedicated App Service Plan. Before deployment, check ownership, operating system, tier, runtime, extensions, capacity, deployment permissions and Always On. The design does not assume consumption billing or independent automatic scaling per queue.
 
-Shared compute can suffer noisy-neighbour contention across workers and other hosted apps. Bound photo CPU/memory, model concurrency and DB connections; monitor queue age, job duration and API latency. Define measurable thresholds during load testing for moving an app to separate approved compute. Sharing is a cost-conscious starting point, not a claim of high-volume capacity.
+Workers and other applications compete for the same resources. Limit processor and memory use for photos, concurrent model calls and database connections. Monitor queue age, job duration and API latency.
+
+During load tests, define measurable thresholds for moving an application to separate approved compute. The shared plan limits initial cost. Its capacity for high traffic still needs testing.
 
 ## Telemetry
 
-Every API and worker emits OpenTelemetry directly. Propagate W3C context through message properties, distinguish event/message IDs, and link retries/replay to causation. Do not create a Service Bus tracing queue just to emit logs.
+Every API and worker sends OpenTelemetry directly. Pass W3C trace context in message properties. Distinguish event IDs from message IDs. Link retries and replays to the original cause. Do not create a Service Bus queue solely for logs.
 
 ## Acceptance evidence
 
 - Broker outage after synchronous write: saved data readable and outbox pending.
 - Publish then crash: duplicate delivery has one business outcome.
-- Topic fan-out and filter tests: intended subscribers get copies; unrelated workers do not.
-- Cross-store negative RBAC tests for all worker identities.
-- Retry/lease/poison/DLQ/replay verification without losing source data.
-- Slow image/model job under load does not violate agreed API targets; shared capacity constraints reported.
-- Restore restores local state/outbox/inbox and prevents duplicate commercial side effects.
+- Filter and fan-out tests deliver copies only to intended subscribers.
+- Role-based access control (RBAC) tests deny each worker access to stores outside its service.
+- Tests cover retries, leases, poison messages, the DLQ and replay without loss of source data.
+- Slow image or model jobs under load meet agreed API targets. Report shared capacity limits.
+- Recovery restores local state, outbox and inbox records without duplicate commercial effects.
 
-[Functions Dedicated hosting](https://learn.microsoft.com/en-us/azure/azure-functions/dedicated-plan) documents Always On requirements and plan sharing. [Service Bus queues/topics/subscriptions](https://learn.microsoft.com/en-us/azure/service-bus-messaging/service-bus-queues-topics-subscriptions) documents competing consumers and fan-out.
+Advisor uses pgvector for retrieval and saves results, quotas and snapshots in PostgreSQL.
 
-## Accepted workload/actor authorisation
+[Functions Dedicated hosting](https://learn.microsoft.com/en-us/azure/azure-functions/dedicated-plan) documents Always On requirements and plan sharing.
 
-ADR-009 accepts managed identities for worker service access plus trusted originating user/tank references. Before protected work/result release, obtain required owner/entitlement checks; service identity alone never grants arbitrary tank access. Actor references come from validated server-side request context, not unsigned browser inputs. No bearer tokens in persistent messages or diagnostics. Customer token and workload token contracts differ; allowed issuer/audience/app-permission and delegation mechanism must be specified before implementation. Dependency failure leaves work recoverable without unauthorised action.
+[Service Bus queues/topics/subscriptions](https://learn.microsoft.com/en-us/azure/service-bus-messaging/service-bus-queues-topics-subscriptions) documents competing consumers and fan-out.
+
+## Accepted workload/actor authorization
+
+ADR-009 accepts managed identities for workers and trusted references to the originating user and tank. Derive actor references from validated server context. Never trust unsigned browser input. A service identity alone grants no general access to tanks.
+
+Check ownership and applicable entitlements before protected work and before releasing results. Keep bearer tokens out of persistent messages and diagnostics. Specify allowed issuers, audiences, application permissions and delegation separately for customer and workload tokens before implementation. If a dependency fails, keep work recoverable without taking unauthorized action.
 
 ## Accepted durable job context
 
-ID-13/[ADR-009](decisions/adr-009.md): API checks customer/tank access before saving a service-owned job with internal actor/tank/operation and relevant immutable inputs, atomically with its local outbox. The command references this authoritative job. Worker managed identity authenticates the workload; the owning worker loads its own job and checks consistency. Restrict senders and reject forged/inconsistent references; message actor fields are not sufficient authority. Never persist customer bearer tokens.
+ID-13 in [ADR-009](decisions/adr-009.md) makes the service job the authoritative record. The API checks customer access to the tank. It saves the job and local outbox entry atomically. The job includes the internal actor, tank, operation and relevant immutable inputs.
 
-Before protected work, check current access and applicable entitlements through Aquarium; retry recoverably on temporary unavailability and stop protected work on revoked access. Independently authorise result retrieval. Exact workload endpoints/permissions and long-running check boundaries remain pending. Publication of a fact already committed, such as a measurement event, can continue without reauthorising the original write; it cannot itself authorise new protected work.
+The command references the job. The worker authenticates with its managed identity and checks the command against its own job record. Restrict senders. Reject forged or inconsistent references. Actor fields in messages alone grant no authority. Never persist customer bearer tokens.
+
+Before protected work, check current access and applicable entitlements through Aquarium. Retry temporary failures without losing the work. If access lapses, stop protected work. Authorize result retrieval separately. Exact workload endpoints, permissions and intervals for repeat checks remain open.
+
+The relay may publish a committed fact, such as a measurement event, without another check on the original write. Publication alone never authorizes new protected work.
 
 ## Internal worker operations
 
-ID-14/[ADR-009](decisions/adr-009.md): dedicated internal worker APIs enforce workload caller/operation permission and trusted actor/tank/action checks under ID-13. Aquarium checks current access/entitlements; Tracking supplies authorised Advisor history at Stage 5. No neighbour-store access or blanket authority. Exact contracts/settings remain pending. API-025 remains synchronous OBO.
+ID-14 in [ADR-009](decisions/adr-009.md) requires internal worker APIs to check the caller and permission for each operation. Check the actor, tank and action under ID-13. Aquarium checks current access and entitlements. At Stage 5, Tracking supplies authorized history to Advisor.
+
+Workers cannot access neighboring stores or claim unrestricted authority. Exact contracts and settings remain open. API-025 retains synchronous OAuth On-Behalf-Of (OBO) delegation.

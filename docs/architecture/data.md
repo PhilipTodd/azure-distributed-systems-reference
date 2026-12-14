@@ -1,75 +1,101 @@
 # Data architecture
 
-Version: 0.9 | Date: 26 October 2026 | Status: Draft specification; authorised decisions identified below
+Version: 0.9 | Date: 26 October 2026 | Status: Draft specification with the approvals below
 
 ## Approval scope
 
-Accepted: [DEC-04–09](../engineering/authorised-decisions-2026-10-19.md). Local transactional outboxes and store ownership are accepted on 20 October (ADR-003/007); /tankId partitioning and shared schema/container placement are now accepted in ADR-005/024; index/settings details and other unchanged proposals still need approval.
+[DEC-04–09](../engineering/authorised-decisions-2026-10-19.md) record the initial approvals. On 20 October, the owner accepted local transactional outboxes and store ownership (ADR-003/007). ADR-005/024 cover /tankId partitioning and shared hosting for schemas and containers. Indexes, detailed settings and other outstanding proposals still need approval.
 
 ## Aquarium — Azure SQL
 
-Users, Tanks, TankAccess, ParameterDefinitions, ParameterDefinitionRevisions, Entitlements, BillingEvents, AccountingSync, Outbox and Inbox. Single-owner tanks are accepted. Aquarium uses the Aquarium schema within platform-owned ReferenceProjectsDb; tables, Outbox/Inbox, migrations and EF migration history stay schema-scoped. No separate Aquarium SQL database is created. Runtime access is limited to this schema; deployment/migration permissions are separately delegated.
+Each tank has one owner. Aquarium uses the Aquarium schema in the shared platform database ReferenceProjectsDb. The schema contains Users, Tanks, TankAccess, ParameterDefinitions, ParameterDefinitionRevisions, Entitlements, BillingEvents, AccountingSync, Outbox and Inbox. Migrations and Entity Framework (EF) migration history stay in that schema.
+
+Aquarium needs no separate SQL database. Restrict runtime access to the Aquarium schema. Delegate deployment and migration permissions separately.
 
 ## Advisor — PostgreSQL with pgvector
 
-Accepted: one Advisor-owned PostgreSQL database with pgvector on platform-owned Flexible Server hosting replaces proposed Advisor SQL plus Azure AI Search (ADR-024 ownership refinement). Relational tables include AdviceJobs, AdviceResults, AdviceInputSnapshots, QuotaReservations, Outbox and Inbox. Knowledge tables include ReferenceSources, ReferencePassages and Embeddings with source/version/approval metadata.
+Advisor owns one PostgreSQL database with pgvector on a Flexible Server that the platform owns (ADR-024). This replaces the proposed Advisor SQL and Azure AI Search services.
 
-Use pgvector for embedding similarity retrieval with metadata filters. No other service directly writes Advisor data. Exact types, embedding dimensions/model, vector index, migrations, connection pooling and sizing require detailed design/testing. EF Core 10 relational baseline is accepted; select/pin a compatible PostgreSQL provider before implementation; do not assume SQL Server migrations are portable.
+Relational tables include AdviceJobs, AdviceResults, AdviceInputSnapshots, QuotaReservations, Outbox and Inbox. ReferenceSources, ReferencePassages and Embeddings store knowledge with source, version and approval metadata.
 
-AdviceInputSnapshots preserve actual submitted parameter values, units, qualifiers, measured times and source revisions. Historical advice must not re-query current readings as a substitute for original inputs. Snapshots follow the eventual privacy/deletion/retention policy. Curated knowledge stays separate from private tank history; no photos or image embeddings are supplied as AI context.
+Use pgvector for embedding similarity searches with metadata filters. Only Advisor writes its data directly. Design and test the data types, embedding dimensions and model, vector index, migrations, connection pooling and sizing.
+
+The relational baseline uses EF Core 10. Before implementation, select and pin a compatible PostgreSQL provider. Do not assume SQL Server migrations work on PostgreSQL.
+
+AdviceInputSnapshots retain the submitted parameter values, units, qualifiers, measurement times and source revisions. Never substitute current readings for the inputs to historical advice. Apply the eventual privacy, deletion and retention policies to snapshots.
+
+Keep curated knowledge separate from private tank history. Exclude photos and image embeddings from artificial intelligence (AI) context.
 
 Use a local PostgreSQL transaction for job/quota/outbox work where designed. Do not imply exactly-once model calls.
 
 ## Tracking — Cosmos
 
-Accepted /tankId partition with generated globally unique IDs in Tracking-owned containers within platform-owned ReferenceProjects database. Partition key is not authorisation. Typed records include panels/revisions, tasks/events, observations/dosing, photo metadata, idempotency, inbox and immutable outbox.
+Tracking owns containers in the platform's ReferenceProjects database. The accepted partition key is /tankId. Use globally unique generated IDs. A partition key grants no access.
 
-Index type/effective time/parameter/task state as needed, excluding unqueried text. Validate growth/hotspots/cost and capacity headroom before production; acceptance does not imply tests passed. State/outbox must share a container and logical partition for a transactional batch. Relay may duplicate; consumers deduplicate and use entity revisions. Never expire unpublished events.
+Typed records include panels, revisions, tasks, events, observations, dosing and photo metadata. Tracking also stores idempotency records, inbox entries and immutable outbox records.
+
+Index type, effective time, parameter and task state as needed. Exclude text that queries never use. Before production, test growth, hotspots, cost and spare capacity. Design acceptance does not confirm test results.
+
+For a transactional batch, keep state and outbox records in one container and one logical partition. The relay can send duplicates. Consumers detect duplicates and use entity revisions. Never expire unpublished events.
 
 [Microsoft Cosmos transactional outbox guidance](https://learn.microsoft.com/en-us/azure/architecture/databases/guide/transactional-out-box-cosmos) describes the same-partition write/change-feed approach.
 
 ## Photos — private Blob Storage
 
-- Tracking receives each binary through its authorised API, with actual file bytes capped at 5,242,880.
-- Recommended bounded temporary buffering validates size before any Blob write; exact implementation/storage quotas remain to be verified. Never buffer an unbounded body.
-- Only a completed within-limit upload becomes a private quarantine original; validate content before Ready.
-- Keep the original byte-preserving source for future processing. Restrict its access; do not expose embedded metadata in public derivatives.
-- Create separate WebP thumbnail (400 x 400, crop) and hero (1200 x 800, pad) from the oriented original, not from one another.
-- Derivatives strip metadata and record processing version, dimensions and Blob references. Both must be durable before Ready.
+- Tracking receives each binary through its authorized API, with actual file bytes capped at 5,242,880.
+- The proposed design buffers a limited amount of data to check size before any Blob write. Check the implementation and storage quotas. Never buffer an unlimited request body.
+- Keep only complete uploads within the limit as private originals in quarantine. Validate content before marking a photo Ready.
+- Preserve the original bytes for future processing. Restrict access to originals. Never expose embedded metadata in public derivatives.
+- Apply the original orientation before creating both WebP images. Crop the thumbnail to 400 x 400. Pad the hero to 1200 x 800. Generate each directly from the original.
+- Strip metadata from both images. Record the processing version, dimensions and Blob references. Mark the photo Ready only after durable storage of both images and metadata.
 - Generated paths and idempotent processing prevent collisions/duplicate records. Reconcile storage/metadata failures and partial derivatives.
-- Gallery delivery is future scope; thumbnail selection displays the hero.
-- Original retention duration, source formats, decoded-pixel cap, encoding quality, padding colour, crop alignment and upscaling remain TBD. The earlier proposed 10 MB upload limit is superseded.
+- The future gallery opens the hero image when the user selects a thumbnail.
+- Original retention, source formats, decoded pixel limits, encoding quality, padding color, crop alignment and upscaling remain open. The earlier 10 MB proposal no longer applies.
 
 ## Lifecycle and recovery
 
-Approve retention by class. Retaining originals for reprocessing is accepted but does not override owner deletion/privacy requirements. Export/deletion propagates to snapshots, originals, derivatives and derived stores. Maintain deletion reconciliation after restore.
+Approve retention for each data class. Approval to retain originals for reprocessing preserves owner deletion and privacy requirements. Apply exports and deletions to snapshots, originals, derivatives and derived stores. Reconcile deletions after a restore.
 
-Restore exercises cover Aquarium SQL, Advisor PostgreSQL (including vector extension/index recovery and history snapshots), Cosmos, original/derivative reconciliation, outbox replay and commercial duplicate suppression. Version migrations and test forward repair; application rollback cannot undo destructive data changes.
+Test how Aquarium SQL, Cosmos and Advisor PostgreSQL recover. Include the vector extension, indexes and history snapshots. Reconcile original photos and derivatives. Test outbox replay. Check that replay never repeats a commercial operation.
+
+Assign each migration a version. Test forward repairs. Application rollback cannot undo destructive data changes.
 
 ## Accepted write/worker ownership — 20 October 2026
 
-Tank, measurement, maintenance and observation CRUD commits synchronously to its owner's store, atomically with local outbox. Workers publish outboxes; asynchronous advice/photo handlers update only their own service's job/state/history. Tracking Cosmos is Tracking History Store, not a common event sink for Aquarium or Advisor. Telemetry is separate. Optional event-derived timeline projections require a Tracking consumer and approved requirement, not cross-store writes. See [async architecture](asynchronous-processing.md).
+Tank, measurement, maintenance and observation writes commit synchronously in the owning store with the local outbox. Workers publish outbox records. Advice and photo handlers update only their service's jobs, state and history.
+
+Tracking Cosmos is the Tracking History Store. Aquarium and Advisor cannot write events to it. Keep telemetry separate. An optional timeline projection requires an approved use case and a Tracking consumer. See the [async architecture](asynchronous-processing.md).
 
 ## Accepted measurement-panel design — 20 October 2026
 
-Aquarium SQL ParameterDefinitions is a proposed physical table name with GUID definition identity, versioned validation/units and tank associations. Tracking persists panels with shared tank/measured time and an array of definition-ID/revision/value/unit/qualifier readings. This is a logical cross-service reference, not an enforced SQL/Cosmos foreign key. Preserve scientific revisions. Optional per-reading display snapshots remain proposed.
+ParameterDefinitions is the proposed Aquarium SQL table name. Each definition has a GUID, versioned validation rules and units, and tank associations. Tracking stores one tank and measurement time per panel. Each reading in the array includes the definition ID, revision, value, unit and qualifier.
 
-Before a new panel transaction, Tracking batches references into one authorised Aquarium call and rejects stale/invalid definitions or unavailable validation context; no partial save/outbox. See [ADR-023](decisions/adr-023.md). Same-container/same-partition atomicity and /tankId are accepted under ADR-005; shared database/container ownership follows ADR-024.
+References across SQL and Cosmos are logical. Neither database enforces a foreign key across services. Preserve scientific revisions. Display snapshots for individual readings remain proposals.
+
+Before a new panel transaction, Tracking sends all references in one authorized call to Aquarium. If definitions are stale or invalid, or validation data is unavailable, Tracking saves neither partial data nor an outbox entry. See [ADR-023](decisions/adr-023.md). ADR-005 specifies /tankId and atomic writes in one container and partition. ADR-024 defines shared database and container ownership.
 
 ## Accepted shared-host isolation
 
-ReferenceProjectsDb and Cosmos ReferenceProjects are platform-owned physical databases; Parameter Pilot owns Aquarium schema and Tracking containers. Do not modify other apps' schemas/containers or shared throughput. Logical ownership does not provide independent capacity/restore. In Cosmos, state and its outbox must share a container as well as tankId; one partition key across different containers cannot form an atomic transaction. See [ADR-024](decisions/adr-024.md) and [inventory](../infrastructure/platform-inventory.md).
+The platform owns ReferenceProjectsDb and the Cosmos database ReferenceProjects. Parameter Pilot owns the Aquarium schema and Tracking containers. Do not change other applications' schemas, containers or shared throughput. Logical ownership does not give each application independent capacity or restores.
+
+In Cosmos, state and outbox records must share both a container and tankId. Matching partition keys across containers cannot support an atomic transaction. See [ADR-024](decisions/adr-024.md) and the [inventory](../infrastructure/platform-inventory.md).
 
 ## Accepted persistence implementation boundary
 
-Tracking uses Azure Cosmos DB .NET SDK in Infrastructure, not EF Core Cosmos provider (ADR-028). Domain/Application depend on narrow interfaces; API/worker share service-local use cases (ADR-002). Relational stores use EF Core 10 and compatible providers. Exact versions/query/index/recovery settings remain readiness work. No data migration or executable persistence code is introduced.
+Tracking Infrastructure uses the Azure Cosmos DB .NET SDK directly and excludes the EF Core Cosmos provider (ADR-028). Domain and Application depend on narrow interfaces. Each API shares use cases with its own worker (ADR-002). Relational stores use EF Core 10 and compatible providers.
+
+Exact versions, queries, indexes and recovery settings remain open. This document introduces no migration or executable persistence code.
 
 ## Definition consistency — accepted 21 October 2026
 
-Current rules are maintained in the [measurement-panel submission contract](../api/aquarium-validation-contract.md#definition-consistency--accepted-21-october-2026). Approval history remains in the [21 October decisions](../engineering/authorised-decisions-2026-10-21.md).
+See the current rules in the [measurement-panel submission contract](../api/aquarium-validation-contract.md#definition-consistency--accepted-21-october-2026). Approval history remains in the [21 October decisions](../engineering/authorised-decisions-2026-10-21.md).
 
 ## Accepted measurement versioning — 26 October 2026
 
-[ADR-006](decisions/adr-006.md) accepts measurement-only record versioning without full event sourcing. Stable measurement IDs group uniquely identified versions with Active, Superseded or Deleted status and structured append-only History entries. Corrections atomically supersede the current version and create its replacement; restoration creates a new version. Use optimistic concurrency and operation-ID deduplication, preserve user input on conflicts and validate the resulting panel before committing. Measurement time changes only when explicitly corrected.
+[ADR-006](decisions/adr-006.md) covers measurement versions only. It excludes full event sourcing. A stable measurement ID groups versions with unique record IDs. Each version has an Active, Superseded or Deleted status and structured, append-only History entries.
 
-Current charts/reports/calculations read Active versions; historical advice retains exact input values and version IDs. Retain all measurement versions/history initially without automatic expiry, subject to review before production. Permanent-erasure permissions and dependent snapshot treatment remain to be defined before erasure implementation. This does not extend retention or versioning policy to other Tracking record types. Exact physical panel/version representation and transactional feasibility require verification within existing ownership and partition boundaries. See the [approval record](../engineering/authorised-decisions-2026-10-26.md).
+A correction supersedes the current version and creates its replacement atomically. Restoration creates a new version. Use optimistic concurrency and detect retries by operation ID. Preserve user input on conflicts. Validate the resulting panel before commit. Change measurement time only for an explicit correction.
+
+Current charts, reports and calculations use Active versions. Historical advice retains exact input values and version IDs. Initially keep all measurement versions and history without automatic expiry. Review this policy before production.
+
+Before implementing permanent erasure, define permissions and how to handle dependent snapshots. These rules do not extend to other Tracking record types. Check physical storage for panels and versions and transaction feasibility within existing ownership and partition boundaries. See the [approval record](../engineering/authorised-decisions-2026-10-26.md).

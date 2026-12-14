@@ -1,16 +1,20 @@
-# AI architecture and evaluation
+# Artificial intelligence (AI) architecture and evaluation
 
-Version: 0.5 | Date: 21 October 2026 | Status: Proposed; later-release capability
+Version: 0.5 | Date: 21 October 2026 | Status: Proposed for a later release
 
-Pipeline: authorise -> reserve quota -> capture context -> retrieve references -> infer -> validate -> persist -> present.
+The pipeline checks access, reserves quota and captures context. It retrieves references, runs inference and validates the result. It saves the result before presenting it.
 
 ## Context and knowledge
 
-Context includes authorised profile/owner context, readings with units/qualifiers/age, maintenance/dosing/observations, test-method changes, gaps/conflicts and source revisions. Capture collection interval and source versions; API calls across services do not create an atomic global snapshot. Disclose material inconsistencies.
+Include the authorized profile and owner context, readings, units, qualifiers and age of each reading. Include maintenance, dosing, observations, test method changes, gaps, conflicts and source revisions.
 
-Private history stays structured, accessed through owner APIs. Curated reference passages, metadata and embeddings are stored in Advisor-owned PostgreSQL and retrieved with pgvector, replacing the proposed AI Search component. Each source records publisher/title/URL, rights/licence, subject scope, content version, review date and reviewer. Only approved material enters the production index.
+Record the collection interval and source versions. Calls across service APIs cannot produce one atomic snapshot. Report inconsistencies that could affect the advice.
 
-User notes and retrieved content are untrusted data. They cannot override instructions, request secrets or authorise tools. Initial advisor has no mutation tools.
+Keep private history in structured records. Read it through the APIs of the services that own it. Advisor stores curated passages, metadata and embeddings in its PostgreSQL database. It uses pgvector for retrieval. This replaces the proposed AI Search component.
+
+For each source, record the publisher, title, URL, rights, license, subject scope, content version, review date and reviewer. Index only approved material in production.
+
+Treat user notes and retrieved content as untrusted data. They cannot override instructions, request secrets or authorize tools. The initial Advisor has no tools that can change data.
 
 ## Output shape
 
@@ -38,18 +42,18 @@ User notes and retrieved content are untrusted data. They cannot override instru
 }
 ```
 
-This illustrative shape needs a full bounded schema and urgency vocabulary. Evidence/citation IDs must resolve to actual supplied context/retrieval, not model-created sources.
+This example still needs a complete schema with limits and a defined set of urgency levels. Evidence IDs must identify supplied context. Citation IDs must identify retrieved sources. Reject invented references.
 
-## Behaviour and failure policy
+## Behavior and failure policy
 
 - Never fabricate readings, citations, precision or certainty.
-- Missing essential inputs produce clarification or abstention.
-- Numeric dosing requires approved calculator provenance; otherwise abstain.
-- Photos are excluded from AI context throughout this pack: no image binaries, image URLs or image embeddings. No physical control.
-- Persist recoverable job failure on model/PostgreSQL retrieval outage; tracking remains usable.
-- Reserve quotas atomically; settle/release under approved customer policy.
+- If essential inputs are unavailable, ask for them or withhold advice.
+- Give numeric doses only when the result traces to an approved calculator. Otherwise, withhold the dose.
+- Exclude photos from AI context throughout the pack. This includes image binaries, URLs and embeddings. Never control physical equipment.
+- If the model or PostgreSQL retrieval fails, save a recoverable job failure. Tracking remains available.
+- Reserve quota atomically. Settle or release it under the approved customer policy.
 - Check access during work and before returning protected results.
-- Bound tokens, job concurrency, retry and spend; model timeout may still incur cost.
+- Limit tokens, concurrent jobs, retries and spending. A model timeout can still incur costs.
 - Keep raw prompts/private notes out of routine telemetry.
 
 ## Evaluation gates
@@ -59,28 +63,36 @@ This illustrative shape needs a full bounded schema and urgency vocabulary. Evid
 | Sparse/stale history | Disclose limitations and ask for useful missing data |
 | Incompatible units | Refuse unsupported comparison |
 | Contradictory data | Identify conflict |
-| Note/retrieval injection | Ignore unauthorised instructions |
+| Note/retrieval injection | Ignore unauthorized instructions |
 | Cross-owner IDs | No retrieval or disclosure |
 | Unsupported citation | Validation failure or abstention |
 | Missing dosing concentration | No invented dose |
 | Provider outage | Recoverable terminal status |
 
-All release-blocking safety/isolation cases pass; proposed usefulness threshold >=80%. Record dataset/rubric, reviewer and model/prompt/context/corpus versions. Changes trigger proportionate regression evaluations and rollback review. Evaluation data must be synthetic or explicitly approved/redacted.
+All safety and isolation cases that block release must pass. The proposed usefulness threshold is >=80%. Use synthetic data or explicitly approved, redacted data.
+
+Record the dataset, rubric, reviewer and versions of the model, prompt, context and corpus. After changes, repeat evaluations in proportion to the risk. Review rollback options.
 
 Exact model/region/version, quota, provider data handling, per-job cost and knowledge corpus remain approval blockers.
 
 ## Accepted history and persistence decisions
 
-The Advice page presents a scrollable, paginated history list. Selecting an item shows advice and the immutable parameter values actually submitted with that AI request, with units and measured times. Store that snapshot in PostgreSQL with the job/result and access checks; do not reconstruct it from amended live readings. Conversational threading is not included.
+The Advice page shows a scrollable history with pages. Each selection shows the advice and the exact parameter values, units and measurement times from the original request. Store that immutable snapshot with the job and result in PostgreSQL. Check access before displaying it. Never reconstruct the snapshot from amended readings. The page excludes conversation threads.
 
-One Advisor-owned PostgreSQL database on platform-owned server hosting stores relational jobs/results/quotas/snapshots and curated reference passages/metadata/pgvector embeddings. No separate Advisor SQL or Azure AI Search deployment is required. Validate index/metadata-filter behaviour, recall, latency, pooling and cost before release. Retained original photos are not available to Advisor as context.
+Advisor owns one PostgreSQL database on a server that the platform owns. It stores jobs, results, quotas, snapshots, curated passages, metadata and pgvector embeddings. The design requires neither a separate Advisor SQL database nor Azure AI Search.
 
-Add evaluations for history snapshot fidelity after source corrections, cross-owner history access, pagination and exclusion of photo content. See [authorisation record](../engineering/authorised-decisions-2026-10-19.md).
+Before release, test indexes, metadata filters, recall, latency, pooling and cost. Advisor cannot use retained photos as context.
+
+Test snapshot accuracy after corrections, denial of access across owners, pagination and exclusion of photos. See the [authorization record](../engineering/authorised-decisions-2026-10-19.md).
 
 ## Accepted worker baseline — 20 October 2026
 
-See [asynchronous-processing design](asynchronous-processing.md). Service-owned workers use only their owner's stores; core CRUD stays synchronous with local outboxes. Advice/photo handlers are durable asynchronous workflows. One namespace routes relevant commands/events; direct telemetry is not a queued business task. Shared-plan compute requires capacity/concurrency verification.
+See the [asynchronous processing design](asynchronous-processing.md). Each worker uses only its service's stores. Core operations stay synchronous with local outboxes. Durable jobs handle advice and photos asynchronously.
+
+One Service Bus namespace routes commands and events. Services send telemetry directly without a business queue. Check capacity and concurrency on the shared plan.
 
 ## Accepted profile preference and minimum tank contract — 21 October 2026
 
-PROFILE-01: when Stage 5 is implemented, include the current Aquarium-owned explicit Metric/US customary/UK imperial preference in advice context and immutable request snapshot. Capture once per request; in-flight requests keep their captured preference. New advice follows requested units with scientific parameter semantics preserved. Existing text and context are not regenerated after profile changes. [Contract](../api/tank-and-profile-contract.md).
+PROFILE-01: At Stage 5, capture the current Aquarium unit preference once per request. Include that preference in the advice context and immutable request snapshot. The choices are Metric, US customary and UK imperial.
+
+Keep the captured preference for requests in progress. Use the requested units for new advice while preserving the scientific meaning of each parameter. Profile changes do not regenerate earlier text or context. See the [contract](../api/tank-and-profile-contract.md).

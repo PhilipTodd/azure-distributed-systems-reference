@@ -1,77 +1,89 @@
-# Parameter Pilot - Structurizr Architecture
+# Parameter Pilot architecture in Structurizr
 
-This directory contains the Structurizr DSL architecture model for the Parameter Pilot application.
+The Structurizr domain-specific language (DSL) files in this directory define the authoritative C4 architecture model for Parameter Pilot. Start with [workspace.dsl](workspace.dsl). The [architecture decision record (ADR) catalog](../decisions/README.md) lists the status and scope of each decision.
 
-The workspace loads the Microsoft Azure 2021 theme. Azure resource tags in `model/systems.dsl` and `model/deployment.azure.dsl` select its icons; `views/styles.dsl` styles the logical application elements. Structurizr Lite needs internet access to load the theme and icons.
-
-## Decision update — 19 October 2026
-
-Authoritative DSL now includes accepted Advisor PostgreSQL/pgvector consolidation, Tracking upload/5 MiB enforcement, Tracking-owned photo processing/WebP derivatives, and Advice history snapshot flow. Approval: [decision record](../../engineering/authorised-decisions-2026-10-19.md). Other candidate architecture remains unapproved where not separately accepted.
-
-**Export status:** Structurizr Lite parsed the updated DSL and regenerated workspace.json during the 20 October service-view update. Existing exported SVGs still predate these changes; regenerate exports before publishing static diagrams. See [remaining reconciliation](../c4.md).
+The model describes the intended architecture. It does not confirm deployment or grant approval for other proposals.
 
 ## Run locally
 
-From the repository root, run Structurizr Lite with the directory mounted:
+1. From the repository root, start Structurizr Lite with the model directory mounted.
 
-```powershell
-docker run -it --rm -p 8080:8080 -v "C:\Git\azure-distributed-systems-reference\docs\architecture\structurizr:/usr/local/structurizr" structurizr/lite
-```
+   ```powershell
+   docker run -it --rm -p 8080:8080 -v "C:\Git\azure-distributed-systems-reference\docs\architecture\structurizr:/usr/local/structurizr" structurizr/lite
+   ```
 
-Then browse to:
+2. Open [Structurizr Lite](http://localhost:8080/) in a browser.
 
-```text
-http://localhost:8080/
-```
+Structurizr Lite needs internet access to load the Microsoft Azure 2021 theme and icons. Azure resource tags in `model/systems.dsl` and `model/deployment.azure.dsl` select the icons. The rules in `views/styles.dsl` style the logical application elements.
+
+## Refresh the workspace and exports
+
+1. After a DSL change, reload Structurizr Lite to regenerate `workspace.json`.
+2. Before publishing static diagrams, regenerate the Scalable Vector Graphics (SVG) exports separately.
+
+The worker update left `workspace.json` unchanged. During the service view update on 20 October 2026, Structurizr Lite parsed the DSL and regenerated the file. The existing SVG exports predate those changes. See [C4 export status](../c4.md).
 
 ## Views
 
-- System Context
-- Containers - Aquarium Service (AquariumContainers)
-- Containers - Tracking Service (TrackingContainers)
-- Containers - Advisor Service (AdvisorContainers)
-- Outbox - Aquarium tank creation (AquariumOutbox)
-- Outbox - Tracking measurement recording (TrackingOutbox)
-- Outbox - Advisor request and completion (AdvisorOutbox)
-- Record aquarium parameter
-- View parameter trends
-- Generate maintenance advice
-- Upload via Tracking and generate WebP images
-- Browse historical advice and submitted parameters
+[View definitions](views/views.dsl) group the model into these views.
+
+- System context (`SystemContext`)
+- Aquarium, Tracking and Advisor containers (`AquariumContainers`, `TrackingContainers`, `AdvisorContainers`)
+- Customer sign-in and tank access (`CustomerIdentity`)
+- Tank creation, measurement recording and the advice request lifecycle (`AquariumOutbox`, `TrackingOutbox`, `AdvisorOutbox`)
+- Measurement entry and trends (`RecordParameter`, `TrendAnalysis`)
+- Maintenance advice and historical advice with submitted parameters (`MaintenanceAdvice`, `AdviceHistory`)
+- Photo upload and WebP processing (`PhotoUpload`)
 - Azure deployment
 
-## Important DSL structure
+## Model structure
 
-External software systems such as Microsoft Entra External ID and Stripe are declared at the model/workspace scope, rather than inside the Parameter Pilot software-system declaration. This is required by the Structurizr DSL grammar.
+The DSL grammar requires external systems at the workspace model level. Declare Microsoft Entra External ID and Stripe outside the Parameter Pilot software system.
 
-## Worker update — 20 October 2026
+### Service views and workers
 
-Source now models three service-owned Async Workers, local outbox relays, synchronous core writes, scoped owner APIs and asynchronous advice/photo processing. Functions target the existing shared-platform App Service Plan subject to compatibility/capacity/Always On verification. Photo processing is part of Tracking, not a fourth worker. One namespace supplies separate queues/subscriptions; Tracking Cosmos is Tracking History Store. See [async design](../asynchronous-processing.md) and [approval](../../engineering/authorised-decisions-2026-10-20.md).
+On 20 October 2026, three service views replaced the combined container view. Each view uses the same model elements and Service Bus namespace. Each shows neighboring application programming interfaces (APIs) as dependencies but omits their stores and workers. These views also omit observability.
 
-During the earlier worker update workspace.json was left unchanged. The subsequent service-view preview has now regenerated it from DSL. Static SVG exports still require regeneration.
+Each service owns one asynchronous worker and a local outbox relay. Core writes commit synchronously. Services access other services through scoped owner APIs. Advisor processes advice requests asynchronously. Tracking processes photos asynchronously in its own worker. One Service Bus namespace supplies separate queues and subscriptions.
 
-## Service-focused views — 20 October 2026
+Each outbox consists of records in its service database. It needs no separate deployment. Container descriptions identify the local transaction and relay. The three outbox views show the atomic commit, response, relay, broker acceptance and dispatch record. A failure between sending a message and recording dispatch can cause duplicate publication. Use stable message IDs and idempotent consumers.
 
-The former combined Containers view is replaced by exactly three service-focused container views. All reuse the same canonical elements; the Service Bus shown in each is the same namespace. Neighbour APIs appear only as dependencies; their stores/workers are omitted. Observability remains omitted from these views.
+See the [asynchronous processing design](../asynchronous-processing.md) and [20 October approval](../../engineering/authorised-decisions-2026-10-20.md).
 
-Outboxes are records inside owned databases, not independent deployable containers. Each container description identifies its local transaction/relay, while the three Outbox dynamic views show atomic commit, response, relay, broker acceptance and dispatch bookkeeping. The send/dispatch gap permits duplicate publication and requires stable IDs/idempotent consumers. Existing PhotoUpload and MaintenanceAdvice views show the deferred workloads.
+### Advice and photos
 
-## Measurement-panel validation update
+The [19 October 2026 decision record](../../engineering/authorised-decisions-2026-10-19.md) covers these changes.
 
-Accepted ADR-023 adds explicit one-batch Tracking-to-Aquarium definition/rule/eligibility retrieval to RecordParameter and TrackingOutbox. UI reads selected definitions from Aquarium; server validation is independent of browser checks. Stale revisions and Aquarium failure produce no panel/outbox persistence. Reload Lite to regenerate workspace.json; exported SVGs require separate refresh.
+- Advisor uses PostgreSQL with pgvector for storage and retrieval. Advice history preserves snapshots of submitted parameters.
+- Tracking enforces the 5 MiB upload limit before it stores the original photo. Its worker creates WebP derivatives.
 
-## Shared data placement update
+### Measurement panels
 
-Accepted ADR-005/024: Aquarium SQL Schema denotes app-owned data within platform-owned ReferenceProjectsDb, not a separate SQL database. Tracking History Store denotes app-owned /tankId containers within platform-owned ReferenceProjects Cosmos database. Deployment view groups shared hosting/namespace/monitoring under Shared Development Platform. Outbox/state atomicity still requires the same container and partition. Reload Lite after source change; do not infer live resources from this model.
+Under [ADR-023](../decisions/adr-023.md), the user interface reads the selected definitions from Aquarium. Server validation runs independently of browser checks. In `RecordParameter` and `TrackingOutbox`, Tracking requests eligibility, definitions and rules from Aquarium in one batch. If a revision is stale or Aquarium fails, Tracking saves neither the panel nor the outbox entry.
 
-## Customer identity view
+### Shared data
 
-CustomerIdentity shows accepted ADR-009: customer PKCE/API token, APIM and API validation, Aquarium internal-user/tank authority and fail-closed access. Web-to-External-ID relationship is explicit. No real tenant/apps/roles were configured; exact delegated actor mechanism remains design work. Reload Lite for updated source; exported SVGs need separate refresh.
+[ADR-005](../decisions/adr-005.md) and [ADR-024](../decisions/adr-024.md) define partitioning and ownership. The platform owns both databases.
 
-## Development hosting view
+- Aquarium SQL Schema represents application data in the shared SQL database `ReferenceProjectsDb`.
+- Tracking History Store represents Tracking containers in the shared Cosmos database `ReferenceProjects`. Tracking uses `/tankId` as the partition key. An atomic write requires state and outbox records in the same container and partition.
 
-Deployment source now shows separate API apps and worker Functions on shared Linux plan, APIM/SQL/Cosmos/Blob/PostgreSQL/monitoring shared hosting, and Static Web Apps for Angular. This reflects accepted placement/ownership, not deployment. Restrictions need verified APIM/workload addresses; no Front Door/WAF initial dev resource. Configuration/secrets are described in ADR-027 without additional container-view clutter. Reload Lite to regenerate workspace; static SVG exports remain a separate step.
+### Customer identity
 
-## Accepted technology baseline labels
+`CustomerIdentity` shows the web application connecting to Microsoft Entra External ID. The customer flow uses Proof Key for Code Exchange (PKCE) to get an API access token. Azure API Management (APIM) and each receiving API validate the token independently. Aquarium maps customer identities to internal users and controls tank access. If authorization fails, the service denies access.
 
-systems.dsl now labels APIs ASP.NET Core 10/C# 14, UI Angular 22/strict TypeScript and isolated Functions .NET 10 subject to compatibility verification. ADR-028 selects direct Cosmos SDK in Tracking Infrastructure and relational EF Core 10; exact versions/providers/host support remain unverified. No application projects/dependencies installed. Reload Lite to regenerate labels in workspace.json; static exports require separate refresh.
+The original view left delegation details open. The view does not configure tenants, applications or roles. See [ADR-009](../decisions/adr-009.md) for the decisions on delegation and worker authorization.
+
+### Development hosting
+
+The [deployment model](model/deployment.azure.dsl) groups shared hosting, messaging and monitoring under Shared Development Platform. The platform hosts APIM, SQL, Cosmos DB, Blob Storage and PostgreSQL. Separate API apps and worker functions share the existing Linux App Service Plan. Azure Static Web Apps hosts Angular.
+
+Check runtime compatibility, capacity and Always On support before deployment. Backend restrictions depend on verified APIM and workload addresses. Initial Development excludes Front Door and its web application firewall.
+
+[ADR-027](../decisions/adr-027.md) and [ADR-031](../decisions/adr-031.md) cover configuration and secrets outside the container views.
+
+### Technology labels
+
+[System definitions](model/systems.dsl) specify ASP.NET Core 10 and C# 14 for APIs. The web application uses Angular 22 with strict TypeScript. Workers use isolated .NET 10 Functions.
+
+[ADR-028](../decisions/adr-028.md) selects the Cosmos DB software development kit (SDK) directly in Tracking Infrastructure. Relational services use Entity Framework Core 10. Exact versions, providers and host support still need checks. The label update installed no projects or dependencies.

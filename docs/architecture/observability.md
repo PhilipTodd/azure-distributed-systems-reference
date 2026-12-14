@@ -1,25 +1,27 @@
 # Observability architecture
 
-Version: 0.7 | Date: 21 October 2026 | Status: Accepted Local/dev baseline and initial triggers; remaining settings pending
+Version: 0.7 | Date: 21 October 2026 | Status: Accepted Local and Development baseline and initial triggers. Other settings remain open.
 
-Use OpenTelemetry for HTTP, persistence, messages and AI calls. Propagate trusted W3C trace context and message properties; keep event ID distinct from trace ID. Link delayed/replayed processing to original causation. Safe fields: service/environment/operation/outcome/duration/error code. Pseudonymous owner references only where justified.
+Use OpenTelemetry for HTTP, persistence, messages and artificial intelligence (AI) calls. Pass trusted W3C trace context through message properties. Keep the event ID distinct from the trace ID. Link delayed processing and replays to the original cause.
 
-Never log tokens, SAS URLs, full prompts, raw private notes or image content. Separate auditable business/security records from sampled diagnostics. Define retention, sampling and access before production.
+Safe fields include service, environment, operation, outcome, duration and error code. Use pseudonymous owner references only when necessary.
+
+Never log tokens, shared access signature (SAS) URLs, full prompts, raw private notes or image content. Keep business and security audits separate from sampled diagnostics. Define retention, sampling and access before production.
 
 | Signal | Current position |
 | --- | --- |
 | API failures | Accepted OBS-04 thresholds below |
-| Oldest unpublished event | Accepted >5 min; OBS-04 |
-| DLQ | Accepted any increase; OBS-04 |
+| Oldest unpublished event | >5 min under OBS-04 |
+| Dead-letter queue (DLQ) | Any increase under OBS-04 |
 | Advice latency | Proposed later-stage alert: sustained NFR-005 breach |
-| SQL/Cosmos/PostgreSQL throttling | Dashboard initially; alert threshold pending |
+| SQL/Cosmos/PostgreSQL throttling | Dashboard initially, alert threshold pending |
 | Billing/accounting | Failed or stale reconciliation |
 | Photos | Repeated failure or stale pending processing |
 | Cost | Approved daily/monthly thresholds |
 
-AI telemetry includes safe model/prompt/corpus version, token/cost counts, latency, validation failures and outcome; no full private context by default.
+AI telemetry includes safe version identifiers for the model, prompt and corpus. Record token counts, cost, latency, validation failures and outcome. Exclude full private context by default.
 
-Illustrative workspace-based Application Insights query; validate actual schema:
+This example uses workspace-based Application Insights. Check the actual schema before use.
 
 ```kusto
 AppRequests
@@ -30,23 +32,37 @@ AppRequests
 | extend FailureRate = todouble(Failed) / Requests
 ```
 
-SLOs measure complete user journeys, not isolated service promises. Alert routing, support hours and responder remain TBD. See [runbooks](../operations/runbooks.md).
+Service level objectives (SLOs) measure complete user journeys. See the [runbooks](../operations/runbooks.md) and the Development response policy below for routing, coverage and responsibility.
 
 ## Accepted worker telemetry — 20 October 2026
 
-All three APIs and Async Workers emit OpenTelemetry directly. Propagate trace context in Service Bus properties and preserve causation through retry/replay; do not use a business queue solely for tracing. Monitor each entity's age/backlog/DLQ, outbox age, worker failures/concurrency and shared-plan CPU/memory/connections against API latency. Routing/threshold/retention details remain proposed. Observability remains excluded from the Container diagram for readability.
+All three APIs and their Async Workers send OpenTelemetry directly. Pass trace context in Service Bus properties. Preserve the original cause across retries and replays. Do not create a business queue solely for tracing.
+
+Compare API latency with message age, backlog and DLQ counts per entity. Monitor outbox age, worker failures, concurrency and shared plan CPU, memory and connections. At this stage, routing, thresholds and retention remained proposals. Container diagrams omit observability for readability.
 
 ## Accepted Local/Development baseline
 
-OBS-01/[ADR-017](decisions/adr-017.md): APIs/workers use OpenTelemetry, with Development export to shared Application Insights/Log Analytics. Correlate HTTP, outbox and broker processing; structured service/operation/outcome/duration/safe-error fields. Monitor API latency/failures, dependencies, outbox age, queue backlog/DLQ and worker failures. Local console diagnostics by default, Azure export only explicitly configured. Exclude tokens, credentials, private notes, image content and full request/response bodies. Business/security audit records are separate from sampled diagnostic telemetry. Retention/sampling/alerts/responders remain separate decisions; no actual instrumentation or deployment is claimed. Diagram exclusions remain unchanged.
+Under OBS-01 in [ADR-017](decisions/adr-017.md), Development exports OpenTelemetry from APIs and workers to shared Application Insights and Log Analytics. Local diagnostics use the console by default. Azure export requires explicit configuration.
+
+Correlate HTTP, outbox and broker activity with structured service, operation, outcome, duration and safe error fields. Monitor API latency and failures, dependencies, outbox age, queue backlog, DLQ counts and worker failures. Exclude tokens, credentials, private notes, images and full request or response bodies. Keep audit records separate.
+
+Separate decisions cover retention, sampling, alerts and responders. This baseline does not confirm instrumentation or deployment. Diagram exclusions remain unchanged.
 
 ## Accepted Development diagnostic policy
 
-OBS-02/[ADR-017](decisions/adr-017.md): target 30 days for diagnostic retention, subject to supported table settings/shared-platform approval. 100% distributed traces initially at low Development traffic; Information-and-above application logs, suppress routine health-check noise without hiding failures. Debug/Trace is temporary investigation-only and then disabled. Review volume/sampling before substantial load tests; coordinate source sampling across services if volume grows. Business/security audit retention remains separate. Verify effective table retention, SDK/exporter controls and costs; no shared settings changed.
+OBS-02 in [ADR-017](decisions/adr-017.md) targets 30 days of diagnostic retention. This depends on table support and shared platform approval. Initially retain 100% of distributed traces while Development traffic stays low.
+
+Log application events at Information level and above. Suppress routine health checks without hiding failures. Enable Debug or Trace only during investigations. Disable them afterward.
+
+Review volume and sampling before substantial load tests. If volume grows, coordinate sampling at the source across services. Audit retention remains separate. Check actual table retention, SDK and exporter controls, and costs. This decision changed no shared settings.
 
 ## Accepted Development response ownership
 
-OBS-03/[ADR-017](decisions/adr-017.md): project owner handles actionable Development alerts through an owner-designated email address, still to select/configure. Best-effort response during normal development hours; no overnight/24-hour coverage or response SLA. Include affected service and links to safe diagnostics/runbooks; group repeats and notify on recovery. Reassess support/escalation before Stage 4 public launch. Thresholds/configuration remain pending. No emails sent or alert resources configured.
+Under OBS-03 in [ADR-017](decisions/adr-017.md), the project owner handles actionable Development alerts. The owner still needs to select and configure an email address. The owner responds as available during normal development hours. No overnight or 24-hour coverage or response guarantee applies.
+
+Identify the affected service. Link to safe diagnostics and runbooks. Group repeated notifications. Notify the owner on recovery. Reassess support and escalation before the Stage 4 public launch.
+
+OBS-04 below defines initial thresholds. Configuration remains open. This decision sent no emails and configured no alert resources.
 
 ## Development alert thresholds — accepted 21 October 2026
 
@@ -61,10 +77,14 @@ OBS-04: initial Development investigation triggers, applied only as workloads be
 | Waiting commands | Oldest waiting command >10 minutes |
 | Worker failures | At least 3 failed processing attempts within 10 minutes, including retries |
 
-Exclude expected validation/access denials from unexpected API failure counts. Review thresholds after observing traffic. Successful processing drives applicable recovery notifications; DLQ alerts require investigation, not automatic replay. Latency, CPU/memory and dependency throttling are initially dashboard signals; alert settings follow agreed performance targets/measured shared-plan behaviour. These triggers are not availability guarantees. Exact evaluation cadence, signal scope/aggregation, recovery windows and implementation remain pending.
+Exclude expected validation and access denials from unexpected API failures. Review thresholds after observing traffic. Successful processing triggers applicable recovery notices. Investigate DLQ alerts without automatic replay.
+
+Initially show latency, CPU, memory and dependency throttling on dashboards. Base alerts on agreed performance targets and measured behavior of the shared plan. These triggers do not guarantee availability. Evaluation frequency, signal scope, aggregation, recovery windows and implementation remain open.
 
 Authority: [ADR-017](decisions/adr-017.md). These accepted Development triggers supersede earlier proposed generic API/DLQ/outbox wording. Later AI/photo/commercial alerts remain proposals.
 
 ## Accepted API latency measurement
 
-PERF-01/[NFR-002](../requirements/non-functional-requirements.md): p95 <=750 ms standard API reads and writes, measured separately through APIM including normal authorisation/Aquarium validation/database commits under agreed representative load. Exclude interactive sign-in, uploads and async AI/image execution; separately report cold starts/dependency failures with counts. This is not a latency alert threshold or demonstrated capacity. Load profile/harness and latency alert settings remain pending.
+PERF-01 in [NFR-002](../requirements/non-functional-requirements.md) sets a target of p95 <=750 ms for standard API reads and writes. Measure reads and writes separately through Azure API Management (APIM) under the agreed representative load. Include normal authorization, Aquarium validation and database commits.
+
+Exclude interactive sign-in, uploads and asynchronous AI and image processing. Report cold starts and dependency failures separately with counts. The target sets no latency alert threshold and does not prove capacity. The load profile, test harness and latency alert settings remain open.
