@@ -75,3 +75,13 @@ Used for:
 - Major extension work
 
 Cost - I expect this to require a decent spend due to the intensive nature of the agent work. It will be kept to a minimal intensive period with spending caps in place.
+
+## AI & Documentation
+
+I have used OpenAI Codex to create extensive requirements documentation for this project while supervised by myself. My initial plan was to use Codex as a substitute for a human Technical Architect and Product Owner. i.e. Codex creates all documentation related to requirements following my instruction which I would then feed to AI agents to implement. This process ran over several days and produced what is best described as "AI Documentation Slop". While thorough and correct from a technical perspective it was in a format and prose that was nearly unreadable by a human - although other AI vendor models were able to understand it fine. At least that's what they said...
+
+After some research I found this a common issue among engineers, a useful suggestion was to force AI to adhere to ASD-STE100 standard. This standard was first published in the 1980's by the aerospace industry in an attempt to remove ambiguity and improve readability of technical documents by non English speaking technicians.
+
+An AI skill was created defining the process of reviewing docs according to the defined standard and the AGENTS.md file updated. 
+
+I'm pleased that the documentation is very much improved.
