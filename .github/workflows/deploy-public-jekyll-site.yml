@@ -1,0 +1,63 @@
+name: Public Jekyll site
+
+on:
+  pull_request:
+    paths:
+      - 'docs/public-jekyll-site/**'
+      - 'docs/architecture/decisions/**'
+      - 'tests/test_public_jekyll_site.py'
+      - '.github/workflows/deploy-public-jekyll-site.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'docs/public-jekyll-site/**'
+      - 'docs/architecture/decisions/**'
+      - 'tests/test_public_jekyll_site.py'
+      - '.github/workflows/deploy-public-jekyll-site.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+          working-directory: docs/public-jekyll-site
+          bundler-cache: true
+      - name: Build the public site
+        working-directory: docs/public-jekyll-site
+        env:
+          JEKYLL_ENV: production
+        run: bundle exec jekyll build --trace
+      - name: Check routes, assets and publication scope
+        run: python3 tests/test_public_jekyll_site.py
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          path: docs/public-jekyll-site/_site
+
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@v4

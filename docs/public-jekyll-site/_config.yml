@@ -5,7 +5,7 @@ encoding: utf-8
 
 # Set these per repository when publishing to GitHub Pages.
 # Project site example: url: "https://username.github.io"  baseurl: "/repo-name"
-url: ""
+url: "https://distributed-systems.ausdatatech.com.au"
 baseurl: ""
 
 markdown: kramdown
