@@ -4,8 +4,8 @@
 
 ## GitHub results on 4 November 2026
 
-- The release verification passed. GitHub built and published the image, signed in to Azure with OIDC, and verified setting and restoring the image configuration on the disabled Aquarium host. [Release run](https://github.com/PhilipTodd/azure-distributed-systems-reference/actions/runs/41735129057)
-- The migration verification passed. GitHub installed the SQL client, signed in to the tenant with OIDC, connected to SQL, verified the Aquarium migration role, and created and read back the probe table before rolling back the transaction. [Migration run](https://github.com/PhilipTodd/azure-distributed-systems-reference/actions/runs/41739099738)
+- Release checks passed. GitHub built and published the image and signed in to Azure with OIDC. It tested both setting and restoring the image configuration on the disabled Aquarium host. See the [release run](https://github.com/PhilipTodd/azure-distributed-systems-reference/actions/runs/41735129057).
+- Migration checks passed. GitHub installed the SQL client and signed in to the tenant with OIDC. It connected to SQL and checked the Aquarium migration role. It created and read the probe table before rolling back the transaction. See the [migration run](https://github.com/PhilipTodd/azure-distributed-systems-reference/actions/runs/41739099738).
 
 The running deployment, protected startup-log read and legacy queue cutover passed. The results and rollback details are recorded below.
 
@@ -32,18 +32,22 @@ The owner approved both verification tests in chat. The approved scope is publis
 
 | Run | Expected evidence | Owner action |
 | --- | --- | --- |
-| Verify Development release | Locked restore with SDK 10.0.403, build with the existing digest-pinned ASP.NET image, push to the approved Aquarium repository, and verify the digest on the closed Aquarium host before restoring its original image configuration | Approve the reviewed `dev` job. Agree how long to keep the verification image. |
-| Verify Development migration | Authenticate to ReferenceProjectsDb as the migration principal, verify AquariumMigrations membership, create and read back a synthetic Aquarium table inside a transaction, and roll back | Review the DDL and approve the `dev-migrations` job. Confirm the probe table is absent after execution. |
+| Check Development release | Locked restore with SDK 10.0.403, build with the existing digest-pinned ASP.NET image, push to the approved Aquarium repository, and check the digest on the closed Aquarium host before restoring its original image configuration | Approve the reviewed `dev` job. Agree how long to keep the verification image. |
+| Check Development migration | Authenticate to ReferenceProjectsDb as the migration principal, check AquariumMigrations membership, create and read back a synthetic Aquarium table inside a transaction, and roll back | Review the DDL and approve the `dev-migrations` job. Confirm the probe table is absent after execution. |
 
 Check that the runner has ODBC Driver 18 and an approved network route to Azure SQL before approving the migration run. If the firewall rejects the runner, bring back an explicit connectivity proposal for review. The migration identity's permission boundary is the Aquarium schema.
 
-The release probe leaves Aquarium disabled. Its configuration readback verifies the release identity's write permission, while container pull, startup, health and approved ingress require a separate owner-authorised activation window. Before that window, capture the host configuration, agree the expected scope of access and the health endpoint, and establish the rollback steps. If a run is interrupted during configuration, inspect the host's image setting and restore its original empty value through the owner-controlled recovery path. Keep the workflow run URL and published digest in the evidence.
+The release probe leaves Aquarium disabled. Its configuration readback verifies the release identity's write permission, while container pull, startup, health and approved ingress require a separate owner-authorized activation window. Before that window, capture the host configuration, agree the expected scope of access and the health endpoint, and establish the rollback steps. If a run is interrupted during configuration, inspect the host's image setting and restore its original empty value through the owner-controlled recovery path. Keep the workflow run URL and published digest in the evidence.
 
 ## Diagnostics and cutover
 
 Aquarium currently has no Azure Monitor diagnostic export. The owner session could read App Service detector metadata and metrics. The ARM container-log request timed out during the APIM test. The later Entra-authenticated SCM read verified the retained startup log.
 
-Proposed diagnostic verification for owner approval: create the Aquarium-only diagnostic setting `pp-step7-aquarium-platform`, exporting only `AppServicePlatformLogs` to the existing `log-platform-dev` workspace in `rg-platform-dev` using resource-specific tables. The workspace default retention is 30 days. Check the effective table retention before approving ongoing collection. This creates a log ingestion path that may incur Azure Monitor charges. Exclude HTTP, application and console logs from this test. In a separately approved startup window, query the resource-specific table for that time range and confirm the owner can read startup events. Remove the test setting after verification. Already-ingested entries remain subject to workspace retention. Keep tokens, credentials, private keys and customer payloads out of logs.
+The following diagnostic test requires owner approval. Create the Aquarium-only setting `pp-step7-aquarium-platform`. Export only `AppServicePlatformLogs` to the existing `log-platform-dev` workspace in `rg-platform-dev`. Use resource-specific tables. Exclude HTTP, application and console logs. Keep tokens, credentials, private keys and customer payloads out of logs.
+
+The workspace defaults to 30 days of retention. Check the actual table retention before approving ongoing collection. Ingestion can incur Azure Monitor charges.
+
+During a separately approved startup window, query the resource-specific table for that time range. Check that the owner can read startup events. Remove the test setting after verification. Workspace retention still applies to existing entries.
 
 The owner approved the temporary test on 4 November. The target table had 30-day effective retention and the owner session could query it. Aquarium was activated for two minutes and restored to its disabled baseline. The five-minute ingestion wait returned zero Aquarium events for the test window. The temporary export was removed and its absence verified. Ingestion remains unverified. Requery the original time window before considering another export. [Test evidence](evidence/step-7-aquarium-platform-diagnostics-2026-11-04.json) · [Azure Monitor diagnostic settings](https://learn.microsoft.com/en-us/azure/azure-monitor/platform/diagnostic-settings)
 
@@ -70,12 +74,16 @@ Azure DevOps project `ausdatatech / Public Portfolio` has two Parameter Pilot de
 
 The owner-run infrastructure replacement passed subscription validation. What-if reported `NoChange` for the resource group and `Modify` for the website and both custom domains. The preview includes deployment authentication, provider, inbound IP, traffic splitting, build properties and domain validation metadata. Treat these as preview differences requiring review before a future apply. The infrastructure test ended at what-if.
 
-Proposed cutover for owner approval: recheck that IDs 13 and 14 still point at the expected Parameter Pilot repository and have no active or queued runs. Set only their queue status to `disabled` and verify both readbacks. Preserve the definitions and service connection. Roll back by setting the affected queue to its previous `enabled` status after rechecking the intended YAML path. The current legacy paths are missing, so enabling a queue alone would not restore a working run.
+Proposed cutover for owner approval: recheck that IDs 13 and 14 still point at the expected Parameter Pilot repository and have no active or queued runs. Set only their queue status to `disabled` and check both readbacks. Preserve the definitions and service connection. Roll back by setting the affected queue to its previous `enabled` status after rechecking the intended YAML path. The current legacy paths are missing, so enabling a queue alone would not restore a working run.
 
 The owner approved the queue cutover. Both definitions passed the scope and queue preflight. Azure DevOps readback confirmed `disabled` at revision 3 for both definitions. The service connection remains available for the documented rollback.
 
 A late Log Analytics query at 01:58 UTC returned zero Aquarium platform events for the original activation window. Owner query access passed. Central Log Analytics ingestion remains unverified.
 
-The owner approved a temporary single-address SCM exception. After shortening the rule name to meet Azure's 32-character limit, the owner Entra session read the retained startup record for the earlier APIM verification deployment. The log named the exact GitHub-published image digest and recorded successful warm-up at 23:56:59 UTC on 3 November, which was 4 November in Sydney. Direct API access returned 403 and unauthenticated SCM access returned 401. The SCM exception was removed and the original disabled host, image, app settings and rules were verified. For Stage 1, the protected startup-log read supplies the diagnostics evidence. Centralised log collection remains a follow-up. [Startup log readback](evidence/step-7-aquarium-startup-log-readback-2026-11-04.json)
+The owner approved a temporary SCM exception for one address. The rule name needed shortening to meet Azure's 32-character limit. The owner's Entra session then retrieved the startup record from the earlier APIM test deployment. The log identified the exact image digest from GitHub. It showed successful warm-up at 23:56:59 UTC on 3 November, or 4 November in Sydney.
+
+Direct API access returned 403. Unauthenticated SCM access returned 401. Cleanup removed the SCM exception. Checks confirmed the original disabled host, image, app settings and rules.
+
+The protected startup log supplies the Stage 1 diagnostic evidence. Centralized log collection remains open. See [startup log readback](evidence/step-7-aquarium-startup-log-readback-2026-11-04.json).
 
 References: [GitHub OIDC setup](https://learn.microsoft.com/en-us/azure/developer/github/connect-from-azure-openid-connect), [App Service configuration API](https://learn.microsoft.com/en-us/rest/api/appservice/web-apps/update-configuration).

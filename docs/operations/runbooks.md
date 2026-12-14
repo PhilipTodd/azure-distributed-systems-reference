@@ -1,35 +1,43 @@
 # Operational runbook specifications
 
-Version: 0.6 | Date: 21 October 2026 | Status: Draft; commands require environment inventory
+Version: 0.6 | Date: 21 October 2026 | Status: Draft. Commands require environment inventory
 
-Every runbook must name owner/support hours, trigger, user impact, safe diagnostics, corrective actions, escalation, verification and audit record. No guessed resource IDs or destructive commands are approved.
+Each runbook must identify the owner, support hours, trigger and user impact. Include safe diagnostics, corrective actions, escalation, recovery checks and the audit record. Never guess resource IDs. This draft authorizes no destructive commands.
 
 | Runbook | Initial response | Recovery verification |
 | --- | --- | --- |
-| API/dependency outage | Check synthetic journey, service health, dependency errors and recent release | Journey succeeds; latency/error rate recovers |
-| Outbox backlog | Inspect oldest age, relay health, broker authorisation/throttling; preserve records | Backlog drains without data loss |
-| DLQ replay | Inspect safe metadata, fix cause, authorise bounded replay preserving event ID | No duplicate side effects; replay audited |
-| Database throttling | Inspect request cost/concurrency/retry; avoid retry storm | User latency/error and capacity stabilise |
-| Advice failure/quota | Inspect safe job/model metadata, quotas and validation outcome | Recoverable jobs terminal; usage reconciled |
-| Photo processing | Check pending intents, content validation and worker health | Ready/rejected states consistent; orphan cleanup verified |
-| Payment/Xero reconciliation | Compare authoritative provider/accounting references, deduplicate | Entitlement/accounting state consistent; no duplicate charge/entry |
-| Restore | Use approved backup procedure in isolated scope, including Advisor PostgreSQL/pgvector | RPO/RTO measured; input snapshots, access/deletion/outbox/commercial replay verified |
+| API/dependency outage | Check synthetic journey, service health, dependency errors and recent release | Journey succeeds. Latency/error rate recovers |
+| Outbox backlog | Inspect oldest age, relay health, broker authorization/throttling. Preserve records | Backlog drains without data loss |
+| Dead-letter queue (DLQ) replay | Inspect safe metadata. Correct the cause. Authorize a limited replay with the original event ID. | Audit records show replay without duplicate effects |
+| Database throttling | Inspect request cost/concurrency/retry. Avoid retry storm | User latency/error and capacity stabilize |
+| Advice failure/quota | Inspect safe job/model metadata, quotas and validation outcome | Recoverable jobs terminal. Usage reconciled |
+| Photo processing | Check pending intents, content validation and worker health. | Ready and Rejected states match the results. Cleanup removes orphans. |
+| Payment/Xero reconciliation | Compare authoritative provider/accounting references, deduplicate | Entitlement/accounting state consistent. No duplicate charge/entry |
+| Restore | Use the approved backup procedure in isolation. Include Advisor PostgreSQL and pgvector. | Measure RPO and RTO. Check input snapshots, access, deletion, outbox and commercial replay. |
 | Credential compromise | Restrict affected identity, rotate where needed, preserve audit | Exposure closed and affected access reviewed |
-| Bad release | Stop promotion; approved rollback/forward fix | App/database compatible; critical journeys pass |
+| Bad release | Stop promotion. Approved rollback/forward fix | App/database compatible. Critical journeys pass |
 
-Production readiness requires an exercised restore and assigned alert responders. See [observability](../architecture/observability.md), [data](../architecture/data.md), [delivery](../engineering/delivery.md).
+Before production, test a restore. Assign responders for alerts. See [observability](../architecture/observability.md), [data](../architecture/data.md), [delivery](../engineering/delivery.md).
 
 ## Accepted worker baseline — 20 October 2026
 
-See [asynchronous-processing design](../architecture/asynchronous-processing.md). Service-owned workers use only their owner's stores; core CRUD stays synchronous with local outboxes. Advice/photo handlers are durable asynchronous workflows. One namespace routes relevant commands/events; direct telemetry is not a queued business task. Shared-plan compute requires capacity/concurrency verification.
+See [asynchronous-processing design](../architecture/asynchronous-processing.md). Each worker uses only its service’s stores. Core CRUD stays synchronous with local outboxes. Durable jobs handle advice and photos asynchronously.
+
+One namespace routes relevant commands/events. Services send telemetry directly outside the business queue. Check capacity and concurrency on the shared plan.
 
 ## Shared restore boundary
 
-ReferenceProjectsDb and Cosmos ReferenceProjects are platform-owned shared databases. Coordinate restores/capacity incidents with the platform owner and other consuming projects. Logical Aquarium schema/Tracking container ownership does not provide independent physical restores; plan reconciliation of outbox/inbox/deletions and other projects before production.
+The platform owns the shared databases ReferenceProjectsDb and Cosmos ReferenceProjects. Coordinate restores and capacity incidents with the platform owner and other affected projects. Aquarium schema ownership and Tracking container ownership do not enable independent physical restores.
+
+Before production, plan how to reconcile outbox and inbox records and deletions across affected projects.
 
 ## Development alert response ownership
 
-OBS-03/[ADR-017](../architecture/decisions/adr-017.md): human project owner is initial Development responder, best effort during normal development hours with no overnight/24-hour coverage or response SLA. Route actionable alerts to an owner-designated email address (pending). Alerts link to affected service/safe diagnostics/recovery procedure; group repeats and notify on recovery. Reassess public support/escalation before Stage 4 launch. No notification setup or delivery verification claimed.
+OBS-03 in [ADR-017](../architecture/decisions/adr-017.md) names the project owner as the initial Development responder. The owner responds as available during normal development hours. No overnight or 24-hour coverage or response guarantee applies.
+
+The owner must still select an email address for actionable alerts. Identify the affected service. Link to safe diagnostics and the recovery procedure. Group repeated alerts. Notify the owner on recovery.
+
+Before the Stage 4 launch, reassess public support and escalation. This draft does not confirm notification setup or delivery.
 
 ## Development alert thresholds — accepted 21 October 2026
 
@@ -44,6 +52,8 @@ OBS-04: initial Development investigation triggers, applied only as workloads be
 | Waiting commands | Oldest waiting command >10 minutes |
 | Worker failures | At least 3 failed processing attempts within 10 minutes, including retries |
 
-Exclude expected validation/access denials from unexpected API failure counts. Review thresholds after observing traffic. Successful processing drives applicable recovery notifications; DLQ alerts require investigation, not automatic replay. Latency, CPU/memory and dependency throttling are initially dashboard signals; alert settings follow agreed performance targets/measured shared-plan behaviour. These triggers are not availability guarantees. Exact evaluation cadence, signal scope/aggregation, recovery windows and implementation remain pending.
+Exclude expected validation and access denials from unexpected API failure counts. Review thresholds after observing traffic. Successful processing drives applicable recovery notifications.
 
-See [observability](../architecture/observability.md) and [ADR-017](../architecture/decisions/adr-017.md). On DLQ increase, investigate failure reason and business state before separately authorised replay. No automatic replay is approved.
+Initially, show latency, CPU usage, memory usage and dependency throttling on dashboards. Base alert settings on agreed performance targets and measured behavior of the shared plan. These triggers are not availability guarantees. Exact evaluation cadence, signal scope/aggregation, recovery windows and implementation remain pending.
+
+If the DLQ count increases, check the cause and business state. Get separate authorization before replay. Never replay automatically. See [observability](../architecture/observability.md) and [ADR-017](../architecture/decisions/adr-017.md).

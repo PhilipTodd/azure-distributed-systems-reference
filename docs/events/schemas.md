@@ -1,6 +1,6 @@
 # Event envelope and payload draft
 
-Version: 0.1 | Date: 8 October 2026 | Status: Draft; extract/validate before implementation
+Version: 0.1 | Date: 8 October 2026 | Status: Draft. Extract/validate before implementation
 
 Proposed CloudEvents-style JSON envelope. The body must identify event version, origin, subject, time and causation. Transport mapping and complete envelope schema remain readiness work.
 
@@ -44,11 +44,13 @@ Required validation cases: missing fields, invalid format, unknown additive fiel
 
 ## Aquarium outbox events
 
-The approved first Aquarium publications use structured CloudEvents JSON on `aquarium-events`. Service Bus `MessageId` and envelope `id` use the persisted outbox GUID. The transport `Subject` is the catalogue label, and the content type is `application/cloudevents+json`.
+The approved first Aquarium publications use structured CloudEvents JSON on `aquarium-events`. Service Bus `MessageId` and envelope `id` use the persisted outbox GUID. The transport `Subject` is the catalog label, and the content type is `application/cloudevents+json`.
 
-| Catalogue label | CloudEvents type |
+| Catalog label | CloudEvents type |
 | --- | --- |
 | `TankCreated.v1` | `com.parameterpilot.tank.created.v1` |
 | `TankParameterDefinitionsUpdated.v1` | `com.parameterpilot.tank.parameter-definitions.updated.v1` |
 
-The envelope uses `specversion` `1.0`, source `/parameter-pilot/aquarium`, subject `tanks/{tankId}`, the UTC time recorded with the outbox row, and `datacontenttype` `application/json`. Event data contains only `tankId` and `revision`. Tank creation has revision 1. Older outbox rows have no correlation or causation identifier, so those extension fields are omitted. Consumers deduplicate by event ID and use tank revision to ignore stale state. No subscription or consumer is introduced by the relay.
+The envelope uses `specversion` `1.0`, source `/parameter-pilot/aquarium` and subject `tanks/{tankId}`. It uses the UTC time from the outbox row and sets `datacontenttype` to `application/json`. Event data contains only `tankId` and `revision`. Tank creation has revision 1.
+
+Older outbox rows lack correlation and causation identifiers, so the relay omits those extensions. Consumers detect duplicates by event ID and ignore stale state by tank revision. The relay adds no subscription or consumer.
