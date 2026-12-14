@@ -8,7 +8,7 @@ Version: 0.7 | Date: 20 October 2026 | Status: Proposed
 | Tracking | Measurements, maintenance, observations, trends and photo lifecycle | Cosmos and Blob Storage |
 | Advisor | Jobs, context assembly, curated retrieval, inference, evaluation metadata | Advisor-owned PostgreSQL with pgvector: relational state and curated retrieval (accepted) |
 
-Billing begins as an isolated Aquarium module; extraction requires an ADR. Workers belong to the service whose data they change. The generic Event Processor is removed. Each service owns a separate Async Worker Function App; Tracking photo processing is functions within Tracking's app.
+Billing starts as a separate module in Aquarium. Moving it to another service requires an architecture decision record (ADR). Each service owns a separate Async Worker Function App for its data. These workers replace the generic Event Processor. Tracking runs photo functions in its worker.
 
 ## Components
 
@@ -16,47 +16,59 @@ Billing begins as an isolated Aquarium module; extraction requires an ADR. Worke
 - Tracking: endpoints, validation, write/query handlers, bounded upload endpoint, photo worker, persistence and outbox relay.
 - Advisor: job API, quota reservation, context builder, retrieval/model adapters, output validator and job worker.
 
-Dependency rule: API and Infrastructure depend on Application; Application depends on Domain. Domain has no HTTP, Azure or ORM dependency. Separate projects only where useful.
+API and Infrastructure depend on Application. Application depends on Domain. Domain has no dependency on HTTP, Azure or object-relational mapping (ORM). Use separate projects only where useful.
 
 ## Service collaboration
 
 - No direct cross-service database reads or writes.
 - Tracking gets access/definitions from Aquarium.
-- Advisor gets authorised profile/entitlement from Aquarium and history from Tracking.
-- Authenticate workloads and convey verifiable actor/tank context; client user-ID headers are not trusted.
-- Authorisation fails closed if the authority is unavailable; accept the availability tradeoff explicitly.
+- Advisor gets authorized profile/entitlement from Aquarium and history from Tracking.
+- Authenticate workloads. Pass verifiable actor and tank context. Never trust user ID headers from clients.
+- If the authority is unavailable, deny access. This protects isolation at the cost of availability.
 - Later projections require freshness and revocation design.
-- Tracking owns latest-reading queries; do not duplicate them in Aquarium initially.
+- Tracking owns latest-reading queries. Do not duplicate them in Aquarium initially.
 - No distributed transaction across services. Use local transactions and recoverable workflows.
 
-Three services are the full product target. First-release deployment of Advisor can wait until the later AI slice; do not create a nonfunctional deployed service solely to satisfy a count.
+The full product targets three services. Advisor deployment can wait until the later AI stage. Never deploy a nonfunctional service solely to meet a count.
 
 ## Accepted refinements
 
-Tracking receives photo binaries through APIM, enforces the 5,242,880-byte cap before Blob persistence and owns processing/status. The browser no longer uploads directly to Blob. Advisor uses PostgreSQL for jobs/results/quotas, request snapshots and curated reference/embedding retrieval; no separate Advisor Azure SQL database or AI Search service is planned. Aquarium retains Azure SQL. Other service-boundary proposals retain their existing approval status.
+Tracking receives photo binaries through Azure API Management (APIM). It enforces the 5,242,880-byte cap before writing to Blob and owns processing and status. Browsers cannot upload directly to Blob.
+
+Advisor uses PostgreSQL for jobs, results, quotas, request snapshots and retrieval of curated references and embeddings. The design excludes separate Advisor Azure SQL and AI Search services. Aquarium retains Azure SQL. Other proposals keep their existing status.
 
 ## Accepted asynchronous baseline — 20 October 2026
 
-Core CRUD commits synchronously with a local outbox. Workers relay outboxes and perform justified deferred work; one Service Bus namespace supplies separate queues/subscriptions. Read APIs access their owned stores directly. Aquarium/Advisor never write Tracking Cosmos. Three Function Apps target the existing shared App Service Plan subject to verification; logical separation does not imply independent compute scaling. See [async architecture](asynchronous-processing.md) and [approval record](../engineering/authorised-decisions-2026-10-20.md).
+Core writes commit synchronously with local outbox entries. Read APIs query their own stores directly. Aquarium and Advisor never write to Tracking Cosmos. Workers relay outbox messages and handle approved deferred work. One Service Bus namespace supplies separate queues and subscriptions.
+
+The three Function Apps target the existing shared App Service Plan subject to compatibility and capacity checks. Separate apps still share compute scaling. See the [async architecture](asynchronous-processing.md) and [approval record](../engineering/authorised-decisions-2026-10-20.md).
 
 ## Accepted parameter ownership and ingestion validation
 
-ADR-023 accepts Aquarium ownership of definition SQL records, revisions/rules and tank selection. Tracking calls Aquarium once per new panel with all referenced definition IDs/revisions and trusted actor/tank context; applies authoritative rules before committing the panel/outbox. Reject stale definitions; fail closed on dependency failure with preserved UI input. UI entry definitions come from Aquarium, historical readings from Tracking. Commercial module boundaries remain separately subject to their existing decision status.
+Under ADR-023, Aquarium owns SQL definition records, revisions, rules and tank selections. Tracking calls Aquarium once per new panel with all definition IDs, revisions and trusted actor and tank context. It applies the authoritative rules before committing the panel and outbox together.
+
+Reject stale definitions. If the dependency fails, reject the submission and preserve input for retry. The user interface gets definitions from Aquarium and historical readings from Tracking. Commercial module boundaries retain their separate decision status.
 
 ## Accepted shared data hosting
 
-Aquarium owns its Aquarium schema/tables/migrations within platform-owned ReferenceProjectsDb; runtime API/worker access is schema-scoped. Tracking owns containers/indexes/lifecycle in platform-owned Cosmos ReferenceProjects, with accepted /tankId partition and container-scoped API/worker access. Platform retains database/capacity/SKU ownership. Logical service ownership is unchanged; no shared-table cross-service access. See [ADR-024](decisions/adr-024.md).
+The platform owns the databases, capacity and service tiers. Aquarium owns its schema, tables and migrations in ReferenceProjectsDb. Its runtime API and worker can access only that schema.
+
+Tracking owns its containers, indexes and data lifecycle in the Cosmos database ReferenceProjects. Tracking uses /tankId as the partition key. Its API and worker have access only to their containers. Shared hosting preserves service ownership and prohibits direct access to another service's tables. See [ADR-024](decisions/adr-024.md).
 
 ## Accepted Development hosting
 
-Each service API is its own containerised App Service app on the shared Linux plan alongside worker Function Apps. Own identities/configuration/deployment remain separate; compute is shared. Browser calls use APIM; necessary internal calls remain permitted only under verified source rules and workload/actor authorisation (ADR-026). Configuration/secrets follow ADR-027.
+Each API runs as a separate containerized App Service app alongside worker Function Apps on the shared Linux plan. Each app has its own identity, configuration and deployment. Apps share compute capacity.
+
+Browsers call APIs through APIM. Internal calls require verified source rules and workload and actor authorization (ADR-026). ADR-027 governs configuration and secrets.
 
 ## Accepted internal structure and stack
 
-ADR-002 accepts Domain, Application, Infrastructure and API/Functions host roles; service API/worker reuse Application/Domain code. Domain has no vendor/persistence/HTTP dependency, Application defines narrow interfaces, Infrastructure adapts clients and hosts compose. Shared technical primitives only across services; no mandated per-class interfaces/repositories.
+ADR-002 defines Domain, Application, Infrastructure and API or Functions hosts. The API and worker in each service share Application and Domain code. Domain has no vendor, persistence or HTTP dependencies. Application defines narrow interfaces. Infrastructure adapts clients. Hosts assemble dependencies.
 
-ADR-028 accepts .NET 10/C# 14, relational EF Core 10, isolated Functions compatibility gate and direct Cosmos SDK for Tracking Infrastructure. Exact patches/providers remain to be verified. Angular 22 client SPA/strict TypeScript and Vitest are accepted frontend baseline.
+Share only basic technical utilities across services. The design does not require an interface or repository for every class.
+
+ADR-028 selects .NET 10, C# 14 and Entity Framework Core 10 for relational storage. Tracking Infrastructure uses the Cosmos SDK directly. Check isolated Functions compatibility, exact patches and providers. The frontend baseline uses an Angular 22 single-page application, strict TypeScript and Vitest.
 
 ## Accepted service separation - 26 October 2026
 
-The human owner approved the Aquarium, Tracking and Advisor service separation in ADR-001. Other proposals in this document retain their existing status; detailed commercial/module boundaries and release scheduling are separate decisions.
+The human owner approved the Aquarium, Tracking and Advisor service separation in ADR-001. Other proposals in this document retain their existing status. Detailed commercial/module boundaries and release scheduling are separate decisions.
