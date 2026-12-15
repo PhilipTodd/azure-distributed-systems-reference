@@ -30,3 +30,58 @@ Stage 2 assignments start at the [Stage 2 agent handoff](docs/engineering/stage-
 - If the existing architecture does not satisfy a requirement, the agent must document the proposed change and identify the affected Structurizr models and ADRs.
 - Architectural changes require human approval before implementation.
 - Mermaid may be used for supplementary sequence, workflow and state diagrams that do not duplicate existing authoritative architecture views.
+
+## Documentation and technical writing standards
+
+All new and modified technical documentation must follow the ASD-STE100 Simplified Technical English conventions defined in the project's `asd-ste100` skill.
+
+### Mandatory skill usage
+
+Before creating, modifying or reviewing technical documentation:
+
+1. Read `.agents/skills/asd-ste100/SKILL.md`.
+2. Read the supporting reference material when required.
+3. Apply the writing rules throughout the document.
+4. Run the STE linter against each new or modified document.
+5. Correct identified violations and run the linter again.
+
+### Scope
+
+Apply this standard to:
+
+- README files.
+- Architecture documentation.
+- Architecture Decision Records (ADRs).
+- API documentation.
+- Developer guides.
+- Deployment guides.
+- Operational runbooks.
+- Implementation plans.
+- Technical specifications.
+- Agent implementation handoffs.
+
+Use strict mode for operational procedures, deployment instructions and runbooks.
+
+Use the standard STE-flavored mode for descriptive and architectural documentation.
+
+### Technical accuracy
+
+Preserve technical terminology, product names, source code, identifiers, commands, configuration values and API contracts.
+
+Do not change the technical meaning of a statement to reduce its linter score.
+
+Do not remove necessary architectural context, design rationale, trade-offs or qualifications.
+
+### Validation
+
+Use the following command to validate documentation:
+
+`python .agents/skills/asd-ste100/scripts/ste-lint.py <file-path>`
+
+The initial target is no more than 2.0 violations per 100 words.
+
+Correct violations where possible. Report any remaining violations that require an exception.
+
+Do not report that documentation complies with the full ASD-STE100 specification based only on a successful linter result.
+
+Documentation tasks are not complete until the applicable validation checks have run or a validation blocker has been reported.
