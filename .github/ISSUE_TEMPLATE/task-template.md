@@ -2,7 +2,7 @@
 name: Task template
 about: Create a new agile task
 title: ''
-labels: task
+labels: task, user-story
 assignees: ''
 
 ---
