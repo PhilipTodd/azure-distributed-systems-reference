@@ -26,8 +26,12 @@ internal static class AquariumEndpoints
     {
         var api = routes.MapGroup("/api/v1");
         api.MapGet("/me/profile", GetProfileAsync).RequireAuthorization(AquariumAuthentication.UiRead);
-        api.MapPut("/me/profile", UpdateProfileAsync).RequireAuthorization(AquariumAuthentication.UiWrite);
-        api.MapPost("/tanks", CreateTankAsync).RequireAuthorization(AquariumAuthentication.UiWrite);
+        api.MapPut("/me/profile", UpdateProfileAsync)
+            .WithMetadata(new SwaggerInput(typeof(ProfileUpdateRequest)))
+            .RequireAuthorization(AquariumAuthentication.UiWrite);
+        api.MapPost("/tanks", CreateTankAsync)
+            .WithMetadata(new SwaggerInput(typeof(TankCreateRequest), "Idempotency-Key"))
+            .RequireAuthorization(AquariumAuthentication.UiWrite);
         api.MapGet("/tanks/{tankId}", GetTankAsync).WithName(TankById)
             .RequireAuthorization(AquariumAuthentication.UiRead);
     }
