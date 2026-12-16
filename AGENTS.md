@@ -85,3 +85,26 @@ Correct violations where possible. Report any remaining violations that require 
 Do not report that documentation complies with the full ASD-STE100 specification based only on a successful linter result.
 
 Documentation tasks are not complete until the applicable validation checks have run or a validation blocker has been reported.
+
+## GitHub issue-driven development
+
+GitHub Issues define development work items.
+
+GitHub Projects is the authoritative source for work item prioritisation, iteration planning and status.
+
+When implementing a GitHub Issue:
+
+- Use the implement-github-issue skill.
+- Retrieve the issue and relevant comments.
+- Validate the requirements against existing architecture
+  documents and ADRs.
+- Obtain approval before implementation.
+- Keep changes within the scope of the issue.
+- Validate all acceptance criteria.
+- Include the issue number in the branch, commit and PR.
+- Do not close issues or merge pull requests without
+  developer approval.
+
+Architecture documents and ADRs remain authoritative for architectural decisions.
+
+Escalate conflicts between issue requirements and architectural decisions to the developer.
