@@ -3,10 +3,25 @@ name: CodeQL
 on:
   push:
     branches: [ main ]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.gitignore'
+      - 'LICENSE'
   pull_request:
     branches: [ main ]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.gitignore'
+      - 'LICENSE'
   schedule:
-    - cron: '30 2 * * 1'
+    - cron: '30 2 * * 1' # Run at 2:30 AM UTC every Monday
+
+# Cancels in-progress CodeQL runs if a new commit is pushed to the same PR
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   security-events: write
@@ -32,6 +47,8 @@ jobs:
         uses: github/codeql-action/init@v4
         with:
           languages: ${{ matrix.language }}
+          # Optional: Use 'security-extended' if you want deeper C# checks on your public repo
+          # queries: security-extended
 
       - name: Autobuild
         uses: github/codeql-action/autobuild@v4
