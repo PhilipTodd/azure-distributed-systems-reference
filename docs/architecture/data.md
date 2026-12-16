@@ -1,6 +1,6 @@
 # Data architecture
 
-Version: 0.9 | Date: 26 October 2026 | Status: Draft specification with the approvals below
+Version: 0.10 | Date: 16 December 2026 | Status: Draft specification with the approvals below
 
 ## Approval scope
 
@@ -8,7 +8,34 @@ Version: 0.9 | Date: 26 October 2026 | Status: Draft specification with the appr
 
 ## Aquarium — Azure SQL
 
-Each tank has one owner. Aquarium uses the Aquarium schema in the shared platform database ReferenceProjectsDb. The schema contains Users, Tanks, TankAccess, ParameterDefinitions, ParameterDefinitionRevisions, Entitlements, BillingEvents, AccountingSync, Outbox and Inbox. Migrations and Entity Framework (EF) migration history stay in that schema.
+Each tank has one owner. Aquarium owns the `Aquarium` schema in the shared platform database `ReferenceProjectsDb`.
+The [Aquarium schema](data/aquarium-schema.md) lists columns, keys and indexes for the eight application tables.
+
+| Application table | Purpose |
+| --- | --- |
+| `Users` | Maps a tenant and object ID to a local user and stores measurement preferences. |
+| `Tanks` | Stores each tank's owner, name, water type, time zone and optional volume. |
+| `TankAccess` | Records each user's role for a tank and the time of the grant. |
+| `TankCreationRequests` | Links an owner's request key and fingerprint to the tank so retries can reuse the result. |
+| `ParameterDefinitions` | Gives each parameter a stable ID and records whether it is active. |
+| `ParameterDefinitionRevisions` | Stores the units and validation rules for each revision of a definition. |
+| `TankParameterSelections` | Records which parameters a tank uses and when the user selected them. |
+| `Outbox` | Stores events and tracks publication attempts, leases, retries and quarantine. |
+
+Entity Framework (EF) Core records migrations in the same schema.
+
+| Infrastructure table | Purpose |
+| --- | --- |
+| `__EFMigrationsHistory` | Lists the migrations that EF Core applied and the EF Core version for each migration. |
+
+The current migrations omit these proposed tables.
+
+| Proposed table | Purpose |
+| --- | --- |
+| `Entitlements` | Records access to product features. |
+| `BillingEvents` | Records billing events for processing and reconciliation. |
+| `AccountingSync` | Tracks the transfer of billing data to the accounting system. |
+| `Inbox` | Identifies incoming messages that Aquarium already processed. |
 
 Aquarium needs no separate SQL database. Restrict runtime access to the Aquarium schema. Delegate deployment and migration permissions separately.
 
@@ -16,7 +43,17 @@ Aquarium needs no separate SQL database. Restrict runtime access to the Aquarium
 
 Advisor owns one PostgreSQL database with pgvector on a Flexible Server that the platform owns (ADR-024). This replaces the proposed Advisor SQL and Azure AI Search services.
 
-Relational tables include AdviceJobs, AdviceResults, AdviceInputSnapshots, QuotaReservations, Outbox and Inbox. ReferenceSources, ReferencePassages and Embeddings store knowledge with source, version and approval metadata.
+| Proposed table | Purpose |
+| --- | --- |
+| `AdviceJobs` | Tracks each request for advice and its processing status. |
+| `AdviceResults` | Stores the advice for each job. |
+| `AdviceInputSnapshots` | Preserves the exact inputs that the job used. |
+| `QuotaReservations` | Reserves quota for a job to prevent duplicate use. |
+| `Outbox` | Holds events for publication after the transaction commits. |
+| `Inbox` | Identifies incoming messages that Advisor already processed. |
+| `ReferenceSources` | Records the source, version and approval status of reference material. |
+| `ReferencePassages` | Links searchable text passages to their sources. |
+| `Embeddings` | Stores vectors for similarity searches across passages. |
 
 Use pgvector for embedding similarity searches with metadata filters. Only Advisor writes its data directly. Design and test the data types, embedding dimensions and model, vector index, migrations, connection pooling and sizing.
 
@@ -32,7 +69,20 @@ Use a local PostgreSQL transaction for job/quota/outbox work where designed. Do 
 
 Tracking owns containers in the platform's ReferenceProjects database. The accepted partition key is /tankId. Use globally unique generated IDs. A partition key grants no access.
 
-Typed records include panels, revisions, tasks, events, observations, dosing and photo metadata. Tracking also stores idempotency records, inbox entries and immutable outbox records.
+The design groups records by purpose. Multiple record types can share a Cosmos DB container.
+
+| Record type | Purpose |
+| --- | --- |
+| Measurement panel | Groups readings for one tank and measurement time. |
+| Measurement version | Preserves a revision of a measurement, its status and its history. |
+| Task | Tracks maintenance work and its status. |
+| Event | Records an occurrence in the tank's history. |
+| Observation | Captures observations about the tank. |
+| Dosing record | Records a dose for the tank. |
+| Photo metadata | Links a photo to its private blobs and tracks processing status. |
+| Idempotency record | Identifies a repeat request so the service can avoid a duplicate write. |
+| Inbox entry | Identifies a message that Tracking already processed. |
+| Immutable outbox record | Preserves an event for publication with the change that produced it. |
 
 Index type, effective time, parameter and task state as needed. Exclude text that queries never use. Before production, test growth, hotspots, cost and spare capacity. Design acceptance does not confirm test results.
 
@@ -68,7 +118,7 @@ Tracking Cosmos is the Tracking History Store. Aquarium and Advisor cannot write
 
 ## Accepted measurement-panel design — 20 October 2026
 
-ParameterDefinitions is the proposed Aquarium SQL table name. Each definition has a GUID, versioned validation rules and units, and tank associations. Tracking stores one tank and measurement time per panel. Each reading in the array includes the definition ID, revision, value, unit and qualifier.
+Aquarium stores definitions in `ParameterDefinitions`. Each definition has a GUID, versioned validation rules and units, and tank associations. Tracking stores one tank and measurement time per panel. Each reading in the array includes the definition ID, revision, value, unit and qualifier.
 
 References across SQL and Cosmos are logical. Neither database enforces a foreign key across services. Preserve scientific revisions. Display snapshots for individual readings remain proposals.
 
@@ -84,7 +134,7 @@ In Cosmos, state and outbox records must share both a container and tankId. Matc
 
 Tracking Infrastructure uses the Azure Cosmos DB .NET SDK directly and excludes the EF Core Cosmos provider (ADR-028). Domain and Application depend on narrow interfaces. Each API shares use cases with its own worker (ADR-002). Relational stores use EF Core 10 and compatible providers.
 
-Exact versions, queries, indexes and recovery settings remain open. This document introduces no migration or executable persistence code.
+Exact versions, queries, indexes and recovery settings remain open. The Aquarium schema reference describes the current migrations. It introduces no changes to the database.
 
 ## Definition consistency — accepted 21 October 2026
 
