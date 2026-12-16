@@ -1,6 +1,6 @@
 # Hybrid Local development and developer access
 
-Version: 0.4 | Date: 4 November 2026 | Status: Approved Local dependencies and owner startup verified
+Version: 0.5 | Date: 16 December 2026 | Status: Approved Local dependencies and owner startup verified
 
 Authority: [ADR-029](../architecture/decisions/adr-029.md). Initial environments are [Local/dev](environments.md).
 
@@ -11,6 +11,26 @@ Run service code and practical databases/storage locally. Use emulators only for
 The image/port baseline is SPEC-04 in the [readiness specification](../engineering/stage-2-readiness-specification.md). The previous non-vNext Cosmos digest returned registry HTTP 404. On 3 November the owner approved the GA vnext-EN20261019 replacement, retaining the approved SQL image and ports. The combined approved images passed nine checks before and after restart on 4 November.
 
 Cleanup removed disposable containers, volumes and passwords. See the [setup instructions](../../local/README.md) and [verification evidence](../infrastructure/evidence/local-bootstrap-verification-2026-11-04.json). The owner confirmed startup, all nine checks and shutdown using SQL port 15433.
+
+## Test the Aquarium API with Swagger UI
+
+1. In Visual Studio, set `ParameterPilot.Aquarium.Api` as the startup project.
+2. Select the `https` or `http` profile.
+3. Push F5. The default browser opens Swagger UI at `/swagger`.
+4. To test a protected operation, select **Authorize**. Enter your development access token without the `Bearer` prefix.
+5. Select **Try it out** for the operation. Supply the required inputs. Select **Execute**.
+
+The HTTPS profile serves [Swagger UI](https://localhost:7092/swagger) and the [OpenAPI document](https://localhost:7092/swagger/v1/swagger.json).
+The HTTP profile uses `http://localhost:5196/swagger`.
+Use HTTPS for tokens. Never share a token or save it in a project file.
+
+Swagger requires the `Development` environment and a loopback connection.
+Do not expose the local API through a reverse proxy.
+Each operation retains its authorization policy. The internal validation operation requires the Tracking identity.
+
+For tank creation, supply a new `Idempotency-Key` of 16 to 128 characters.
+Reuse the key only for a retry of the same request.
+For a parameter selection update, copy the current tank's quoted `ETag` into `If-Match`.
 
 ## Developer identity
 

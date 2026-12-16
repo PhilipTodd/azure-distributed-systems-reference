@@ -5,6 +5,11 @@ using ParameterPilot.Aquarium.Api.Middleware;
 using ParameterPilot.Aquarium.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
+if (builder.Environment.IsDevelopment())
+{
+    builder.Services.AddAquariumSwagger();
+}
+
 builder.Services.AddAquariumAuthentication(builder.Configuration);
 builder.Services.AddAquariumPersistence(builder.Configuration.GetConnectionString("Aquarium"));
 builder.Services.AddAquariumUseCases();
@@ -37,7 +42,8 @@ app.MapParameterDefinitionEndpoints();
 
 if (app.Environment.IsDevelopment())
 {
-    app.MapGet("/health/live", () => Results.Ok(new { status = "ok" }));
+    app.UseLocalSwagger();
+    app.MapGet("/health/live", () => Results.Ok(new { status = "ok" })).ExcludeFromDescription();
 }
 
 app.Run();

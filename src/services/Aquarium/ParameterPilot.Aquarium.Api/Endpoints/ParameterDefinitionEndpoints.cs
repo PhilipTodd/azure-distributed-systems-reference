@@ -15,8 +15,10 @@ internal static class ParameterDefinitionEndpoints
         routes.MapGet("/api/v1/tanks/{tankId}/parameter-definitions", DiscoverAsync)
             .RequireAuthorization(AquariumAuthentication.UiRead);
         routes.MapPut("/api/v1/tanks/{tankId}/parameter-definitions/selection", ReplaceAsync)
+            .WithMetadata(new SwaggerInput(typeof(SelectionRequest), "If-Match"))
             .RequireAuthorization(AquariumAuthentication.UiWrite);
         routes.MapPost("/internal/v1/tanks/{tankId}/measurement-validation-context", ValidateAsync)
+            .WithMetadata(new SwaggerInput(typeof(ValidationRequest)))
             .RequireAuthorization(AquariumAuthentication.TrackingRead);
     }
 
