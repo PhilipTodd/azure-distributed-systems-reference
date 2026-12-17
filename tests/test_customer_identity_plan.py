@@ -18,6 +18,17 @@ class CustomerPlanTests(unittest.TestCase):
     def test_reviewed_plan_accepted(self):
         customer.validate(self.plan)
 
+    def test_swagger_callback_requires_exact_https_path(self):
+        callback = 'https://localhost:7092/swagger/oauth2-redirect.html'
+        self.assertIn(callback, self.plan['spaRedirectUris'])
+        for invalid in (callback.replace('https:', 'http:'), callback.replace('7092', '7093'),
+                        callback.replace('swagger/', '')):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                plan = copy.deepcopy(self.plan)
+                plan['spaRedirectUris'].remove(callback)
+                plan['spaRedirectUris'].append(invalid)
+                customer.validate(plan)
+
     def test_workforce_tenant_refused_before_token_request(self):
         with self.assertRaises(ValueError):
             customer.Graph(customer.delivery.TENANT)

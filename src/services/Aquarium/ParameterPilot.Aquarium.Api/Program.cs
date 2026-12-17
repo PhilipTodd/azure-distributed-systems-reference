@@ -7,7 +7,7 @@ using ParameterPilot.Aquarium.Infrastructure.Persistence;
 var builder = WebApplication.CreateBuilder(args);
 if (builder.Environment.IsDevelopment())
 {
-    builder.Services.AddAquariumSwagger();
+    builder.Services.AddAquariumSwagger(builder.Configuration);
 }
 
 builder.Services.AddAquariumAuthentication(builder.Configuration);

@@ -28,7 +28,10 @@ def validate(plan):
         raise ValueError('Only three approved customer applications')
     if plan['applications']['aquarium']['scopes'] != ['Aquarium.Read', 'Aquarium.Write'] or plan['applications']['tracking']['scopes'] != ['Tracking.Read', 'Tracking.Write']:
         raise ValueError('Exact approved per-service delegated scopes required')
-    if set(plan['spaRedirectUris']) != {'http://localhost:4200', 'https://parameterpilot.com', 'https://www.parameterpilot.com'}:
+    if set(plan['spaRedirectUris']) != {
+        'http://localhost:4200', 'https://parameterpilot.com', 'https://www.parameterpilot.com',
+        'https://localhost:7092/swagger/oauth2-redirect.html',
+    }:
         raise ValueError('Only reviewed explicit Local/Development redirects')
     if plan['trackingDownstreamScope'] != 'Aquarium.Read' or plan['customerSignIn'] != 'EmailOTP':
         raise ValueError('Unapproved delegation/sign-in method')
