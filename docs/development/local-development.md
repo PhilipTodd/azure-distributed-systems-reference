@@ -1,6 +1,6 @@
 # Hybrid Local development and developer access
 
-Version: 0.5 | Date: 16 December 2026 | Status: Approved Local dependencies and owner startup verified
+Version: 0.6 | Date: 17 December 2026 | Status: Approved Local dependencies and owner startup verified
 
 Authority: [ADR-029](../architecture/decisions/adr-029.md). Initial environments are [Local/dev](environments.md).
 
@@ -14,11 +14,23 @@ Cleanup removed disposable containers, volumes and passwords. See the [setup ins
 
 ## Test the Aquarium API with Swagger UI
 
+### Connect Aquarium to SQL Server
+
+After the [local migrations](../../local/README.md#aquarium-sql-persistence), run `python scripts/local-development.py configure-aquarium` from the repository root.
+Restart the API. The Development host reads `ConnectionStrings:Aquarium` from .NET User Secrets.
+The local SQL login uses the `AquariumLocalApi` database user.
+Only the loopback connection trusts the local SQL certificate.
+See [local connection recovery](../../local/README.md#recover-the-local-connection) for port changes and lost passwords.
+
+Azure App Service uses its own [managed identity](../infrastructure/scoped-data-access.md) for Azure SQL.
+Keep the Azure connection passwordless and require certificate validation.
+Never deploy the local connection string or copy the local password to Azure.
+
 ### Configure the local API
 
 Use the `Development` environment and a loopback connection. Do not expose Swagger through a reverse proxy.
 Copy the [ExternalIdentity settings](../../local/README.md#aquarium-external-id-validation) into the API's ignored `appsettings.Development.json`.
-Keep the other settings. Set `ConnectionStrings__Aquarium` through local secret configuration.
+Keep the other settings.
 Use the runtime database account. Never use the administrator fixture connection.
 
 The Development UI registration needs this single-page application redirect URI.

@@ -37,22 +37,24 @@ GO
 $migration = Get-Content -LiteralPath $ReviewedMigrationSql -Raw
 Invoke-LocalSql ("USE [ReferenceProjectsDb];`nGO`nSET QUOTED_IDENTIFIER ON;`nSET ANSI_NULLS ON;`nSET ANSI_PADDING ON;`nSET ANSI_WARNINGS ON;`nSET ARITHABORT ON;`nSET CONCAT_NULL_YIELDS_NULL ON;`nSET NUMERIC_ROUNDABORT OFF;`nSET XACT_ABORT ON;`nGO`nEXECUTE AS USER = 'AquariumLocalMigrator';`nGO`n" + $migration + "`nGO`nREVERT;`nGO")
 
+$grants = Get-Content -LiteralPath (Join-Path $PSScriptRoot '../local/grant-aquarium-runtime.sql') -Raw
+$fixture = $grants.Replace('[RuntimePrincipal]', '[AquariumLocalRuntime]')
+$api = $grants.Replace('[RuntimePrincipal]', '[AquariumLocalApi]')
+Invoke-LocalSql @"
+USE [ReferenceProjectsDb];
+GO
+$fixture
+IF USER_ID(N'AquariumLocalApi') IS NOT NULL
+    AND SUSER_SID(N'AquariumLocalRuntime') = (SELECT sid FROM sys.database_principals WHERE name = N'AquariumLocalApi')
+BEGIN
+    $api
+END;
+GO
+"@
+
 Invoke-LocalSql @'
 USE [ReferenceProjectsDb];
 GO
-GRANT SELECT ON [Aquarium].[Users] TO [AquariumLocalRuntime];
-GRANT UPDATE ON [Aquarium].[Users] ([MeasurementPreference], [UpdatedAtUtc], [Revision]) TO [AquariumLocalRuntime];
-GRANT SELECT, INSERT ON [Aquarium].[Tanks] TO [AquariumLocalRuntime];
-GRANT SELECT, INSERT ON [Aquarium].[TankAccess] TO [AquariumLocalRuntime];
-GRANT SELECT, INSERT ON [Aquarium].[TankCreationRequests] TO [AquariumLocalRuntime];
-GRANT INSERT ON [Aquarium].[Outbox] TO [AquariumLocalRuntime];
-IF OBJECT_ID(N'[Aquarium].[TankParameterSelections]', N'U') IS NOT NULL
-BEGIN
-    GRANT SELECT, INSERT, DELETE ON [Aquarium].[TankParameterSelections] TO [AquariumLocalRuntime];
-    GRANT UPDATE ON [Aquarium].[Tanks] ([Revision], [UpdatedAtUtc]) TO [AquariumLocalRuntime];
-    GRANT SELECT ON [Aquarium].[ParameterDefinitions] TO [AquariumLocalRuntime];
-    GRANT SELECT ON [Aquarium].[ParameterDefinitionRevisions] TO [AquariumLocalRuntime];
-END;
 IF OBJECT_ID(N'[Aquarium].[ClaimOutboxMessage]', N'P') IS NOT NULL
 BEGIN
     IF DATABASE_PRINCIPAL_ID(N'AquariumLocalOutboxWorker') IS NULL

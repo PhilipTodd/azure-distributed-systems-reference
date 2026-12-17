@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ParameterPilot.Aquarium.Infrastructure.Persistence;
 using Xunit;
@@ -10,6 +11,37 @@ namespace ParameterPilot.Aquarium.Api.Tests;
 
 public sealed partial class ProtectedAquariumEndpointTests
 {
+    [Fact]
+    public void ApiPreservesManagedIdentityConnectionSettingsWithoutConnecting()
+    {
+        using var host = new AquariumEndpointHost(
+            "Server=example.database.windows.net;Database=ReferenceProjectsDb;" +
+            "Authentication=Active Directory Managed Identity;Encrypt=True;TrustServerCertificate=False");
+        using var scope = host.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AquariumDbContext>();
+        var settings = new SqlConnectionStringBuilder(db.Database.GetConnectionString());
+        Assert.Equal(SqlAuthenticationMethod.ActiveDirectoryManagedIdentity, settings.Authentication);
+        Assert.False(settings.TrustServerCertificate);
+        Assert.Empty(settings.Password);
+    }
+
+    private static AquariumEndpointHost CreateSqlApi(SqlConnectionStringBuilder fixture)
+    {
+        fixture.Pooling = false;
+        if (Environment.GetEnvironmentVariable("PP_AQUARIUM_USE_RUNTIME_LOGIN") != "1")
+        {
+            return new AquariumEndpointHost(fixture.ConnectionString, useSqlRuntimePrincipal: true);
+        }
+
+        var settings = new ConfigurationBuilder().AddUserSecrets<Program>().Build();
+        var runtime = new SqlConnectionStringBuilder(settings.GetConnectionString("Aquarium"));
+        Assert.Equal(fixture.DataSource.Replace("tcp:", ""), runtime.DataSource);
+        Assert.Equal("ReferenceProjectsDb", runtime.InitialCatalog);
+        Assert.Equal("AquariumLocalRuntime", runtime.UserID);
+        Assert.False(runtime.IntegratedSecurity);
+        return new AquariumEndpointHost(runtime.ConnectionString);
+    }
+
     [LocalAquariumSqlFact]
     public async Task RealSqlHostPersistsProfileAndReturnsTheSameOwnedTankOnReplay()
     {
@@ -17,10 +49,10 @@ public sealed partial class ProtectedAquariumEndpointTests
         Assert.Matches(@"^(tcp:)?127\.0\.0\.1,[0-9]+$", connection.DataSource);
         Assert.Equal("ReferenceProjectsDb", connection.InitialCatalog);
 
-        using var fixture = new AquariumEndpointHost(connection.ConnectionString);
+        using var fixture = CreateSqlApi(connection);
         using var client = fixture.CreateSecureClient();
-        await using var seedScope = fixture.Services.CreateAsyncScope();
-        var admin = seedScope.ServiceProvider.GetRequiredService<AquariumDbContext>();
+        var options = new DbContextOptionsBuilder<AquariumDbContext>().UseSqlServer(connection.ConnectionString).Options;
+        await using var admin = new AquariumDbContext(options);
         var owner = fixture.Stores.Owner;
         var other = fixture.Stores.Other;
         admin.AddRange(owner, other);

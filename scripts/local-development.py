@@ -126,6 +126,95 @@ def check(env):
     return result
 
 
+# Only the dedicated loopback container can receive these SQL batches.
+SQL_CONTAINER = 'pp-local-sql-1'
+API = ROOT / 'src/services/Aquarium/ParameterPilot.Aquarium.Api'
+RUNTIME_USER = 'AquariumLocalRuntime'
+
+
+def aquarium_sql_port():
+    engine = command(['docker', 'context', 'inspect', '--format', '{{.Endpoints.docker.Host}}']).strip()
+    if os.environ.get('DOCKER_HOST') or not engine.startswith(('npipe:////./pipe/', 'unix:///')):
+        raise RuntimeError('Use a local Docker context without DOCKER_HOST.')
+    labels = command(['docker', 'inspect', '--format',
+                      '{{index .Config.Labels "com.docker.compose.project"}} {{index .Config.Labels "com.docker.compose.service"}}',
+                      SQL_CONTAINER]).strip()
+    binding = command(['docker', 'port', SQL_CONTAINER, '1433/tcp']).strip()
+    match = re.fullmatch(r'127\.0\.0\.1:([0-9]{1,5})', binding)
+    if labels != 'pp-local sql' or not match or not 1024 <= int(match[1]) <= 65535:
+        raise RuntimeError('Expected the pp-local SQL container with one loopback port.')
+    port = match[1]
+    if os.environ.get('PP_SQL_PORT', port) != port:
+        raise RuntimeError('PP_SQL_PORT does not match the running container.')
+    return port
+
+
+def aquarium_sql(batch, password=None):
+    # Pass credentials through stdin or the mounted secret. Never echo SQL diagnostics.
+    setup = 'export SQLCMDPASSWORD="$(cat /run/secrets/sql_password)"'
+    user = 'sa'
+    if password:
+        setup = 'read -r SQLCMDPASSWORD && export SQLCMDPASSWORD'
+        user = RUNTIME_USER
+        batch = password + '\n' + batch
+    result = subprocess.run(['docker', 'exec', '-i', SQL_CONTAINER, '/bin/bash', '-c',
+                             f'{setup} && exec /opt/mssql-tools18/bin/sqlcmd -S localhost -U {user} '
+                             '-d ReferenceProjectsDb -C -b -x -h -1 -W'],
+                            input=(batch + '\nGO\n').encode(), capture_output=True, timeout=30)
+    if result.returncode:
+        codes = re.findall(rb'Msg (\d+),', result.stdout + result.stderr)
+        detail = ', '.join(code.decode() for code in codes) or 'connection or command failure'
+        raise RuntimeError(f'Local SQL check failed for {user} ({detail}). Check migrations, login mapping and saved password.')
+    return result.stdout.decode().strip()
+
+
+def configure_aquarium():
+    port = aquarium_sql_port()
+    runtime = LOCAL / '.runtime' / 'pp-local'
+    protect_directory(runtime)
+    path = runtime / 'aquarium-runtime-password'
+    state = aquarium_sql("""
+SET NOCOUNT ON;
+IF OBJECT_ID('Aquarium.Users', 'U') IS NULL OR USER_ID('AquariumLocalRuntime') IS NULL
+    THROW 51000, 'Apply the reviewed migrations first.', 1;
+SELECT CASE WHEN SUSER_ID('AquariumLocalRuntime') IS NULL THEN 'new' ELSE 'existing' END;
+""")
+    if state not in ('new', 'existing'):
+        raise RuntimeError('Unexpected Local SQL login state.')
+    if not path.exists():
+        if state == 'existing':
+            raise RuntimeError('Restore the runtime password file before reconfiguration.')
+        with path.open('x', encoding='utf-8') as output:
+            if os.name != 'nt':
+                path.chmod(0o600)
+            output.write('PpLocal!' + secrets.token_hex(32))
+    password = path.read_text(encoding='utf-8')
+    if not re.fullmatch(r'PpLocal![0-9a-f]{64}', password):
+        raise RuntimeError('Invalid runtime password file.')
+    if state == 'new':
+        grants = (LOCAL / 'grant-aquarium-runtime.sql').read_text(encoding='utf-8')
+        aquarium_sql(f"""
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+IF USER_ID('AquariumLocalApi') IS NOT NULL
+    THROW 51000, 'Unexpected user mapping.', 1;
+CREATE LOGIN [AquariumLocalRuntime] WITH PASSWORD = '{password}',
+    DEFAULT_DATABASE = [ReferenceProjectsDb], CHECK_POLICY = ON, CHECK_EXPIRATION = OFF;
+CREATE USER [AquariumLocalApi] FOR LOGIN [AquariumLocalRuntime] WITH DEFAULT_SCHEMA = [Aquarium];
+{grants.replace('[RuntimePrincipal]', '[AquariumLocalApi]')}
+COMMIT;
+""")
+    aquarium_sql((LOCAL / 'verify-aquarium-runtime.sql').read_text(encoding='utf-8'), password)
+    connection = (f'Server=127.0.0.1,{port};Database=ReferenceProjectsDb;User ID={RUNTIME_USER};'
+                  f'Password={password};Encrypt=True;TrustServerCertificate=True;')
+    result = subprocess.run(['dotnet', 'user-secrets', 'set', '--project', str(API)],
+                            input=json.dumps({'ConnectionStrings:Aquarium': connection}),
+                            text=True, capture_output=True, timeout=60)
+    if result.returncode:
+        raise RuntimeError('Could not set Aquarium API User Secrets. Check the .NET SDK.')
+    print(f'Checked {RUNTIME_USER} and configured Aquarium API User Secrets on 127.0.0.1:{port}.')
+
+
 def verify_clean():
     project = 'pp-local-check-' + uuid.uuid4().hex[:12]
     env = environment(project, fresh=True)
@@ -157,9 +246,10 @@ def verify_clean():
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['up', 'check', 'down', 'verify-clean'])
+    parser.add_argument('action', choices=['up', 'check', 'down', 'verify-clean', 'configure-aquarium'])
     args = parser.parse_args()
     if args.action == 'verify-clean': verify_clean()
+    elif args.action == 'configure-aquarium': configure_aquarium()
     else:
         env = environment()
         if args.action == 'up': up('pp-local', env)
