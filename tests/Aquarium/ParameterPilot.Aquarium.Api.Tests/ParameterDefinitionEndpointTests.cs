@@ -36,8 +36,7 @@ public sealed partial class ProtectedAquariumEndpointTests
         var connection = new SqlConnectionStringBuilder(Environment.GetEnvironmentVariable("PP_AQUARIUM_TEST_SQL"));
         Assert.Matches(@"^(tcp:)?127\.0\.0\.1,[0-9]+$", connection.DataSource);
         Assert.Equal("ReferenceProjectsDb", connection.InitialCatalog);
-        connection.Pooling = false;
-        using var fixture = new AquariumEndpointHost(connection.ConnectionString, useSqlRuntimePrincipal: true);
+        using var fixture = CreateSqlApi(connection);
         using var client = fixture.CreateSecureClient();
         var options = new DbContextOptionsBuilder<AquariumDbContext>().UseSqlServer(connection.ConnectionString).Options;
         await using var sql = new AquariumDbContext(options);

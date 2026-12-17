@@ -1,12 +1,18 @@
 # Parameter Pilot Local dependencies
 
-Status: the approved image pair passed [clean setup and restart verification](../docs/infrastructure/evidence/local-bootstrap-verification-2026-11-04.json) on 4 November 2026. The owner also verified startup, all nine checks and shutdown using SQL port 15433. Approval is recorded in `baseline.json`. Authority: [SPEC-04](../docs/engineering/stage-2-readiness-specification.md) and [ADR-029](../docs/architecture/decisions/adr-029.md).
+Status: the approved image pair passed [clean setup and restart verification](../docs/infrastructure/evidence/local-bootstrap-verification-2026-11-04.json) on 4 November 2026. The owner also verified startup, all nine checks and shutdown using SQL port 15433. See the approval in `baseline.json`. Authority: [SPEC-04](../docs/engineering/stage-2-readiness-specification.md) and [ADR-029](../docs/architecture/decisions/adr-029.md).
 
 ## Prerequisites
 
-Run from the repository root in PowerShell. Docker Desktop must be running with Linux containers on x64; Docker Compose, Python 3.14 and a .NET 10 SDK must be on PATH. Exploratory tests used Docker Desktop 4.96.0/Engine 29.9.1, Compose 5.6.0 and SDK 10.0.302. The accepted product SDK is 10.0.403; product SDK/runtime pinning remains Step 7. Node/Angular are not required just to start the databases.
+Run PowerShell from the repository root. Start Docker Desktop with Linux containers on x64.
+Add Docker Compose, Python 3.14 and a .NET 10 SDK to PATH.
+Exploratory tests used Docker Desktop 4.96.0/Engine 29.9.1, Compose 5.6.0 and SDK 10.0.302.
+The accepted product SDK is 10.0.403. Step 7 covers product SDK and runtime pinning.
+The databases do not require Node or Angular.
 
-Compose accepts SQL Server's container EULA and selects Developer edition for nonproduction use. Allow enough Docker memory for SQL's 2 GiB configured buffer limit plus process overhead and Cosmos; no host-wide Docker setting is changed automatically. The setup consumes this PC's resources, not Azure capacity.
+Compose accepts the SQL Server container EULA and selects Developer edition for nonproduction use.
+Allow memory for the 2 GiB SQL buffer limit, process overhead and Cosmos.
+The setup uses local resources and leaves host-wide Docker settings unchanged.
 
 ## Commands
 
@@ -20,9 +26,25 @@ python scripts/local-development.py down
 
 If another service uses SQL port 1433, set `$env:PP_SQL_PORT = '15433'` in PowerShell before running the same commands. Choose a free port and use the same PowerShell session for all three commands.
 
-`up` creates dedicated project `pp-local` with persistent volumes, generates an independent Local SQL password, checks readiness and effective loopback-only port bindings, and pins the emulator's public certificate. SQL: `127.0.0.1:1433`. Cosmos: `https://localhost:8081`. Proposed emulator health: `http://127.0.0.1:18080/ready`; Explorer: `http://127.0.0.1:11234`. If a port is occupied, identify its owner; never stop another application automatically or silently change accepted ports.
+`up` creates the `pp-local` project with persistent volumes and a random SQL administrator password.
+It checks readiness and loopback bindings. It also pins the public emulator certificate.
 
-`check` restores the committed package lock and runs the .NET verifier: repeatable synthetic seeds, SQL rollback, Cosmos partitioning, stale ETag rejection and same-partition transactional commit/rollback. `down` removes only this project's containers/network, preserving its volumes and password. Repeat `up` and `check` after stopping to verify persistence. Do not use Docker prune or delete other projects' volumes.
+| Service | Default address |
+| --- | --- |
+| SQL | `127.0.0.1:1433` |
+| Cosmos | `https://localhost:8081` |
+| Proposed emulator health check | `http://127.0.0.1:18080/ready` |
+| Explorer | `http://127.0.0.1:11234` |
+
+If a port is busy, identify its owner. Never stop another application automatically or silently change accepted ports.
+
+`check` restores the committed package lock and runs the .NET verifier.
+It tests repeatable synthetic seeds, SQL rollback, Cosmos partitioning and stale ETag rejection.
+It also tests transaction commit and rollback in one partition.
+
+`down` removes only the project containers and network. It preserves volumes and passwords.
+Repeat `up` and `check` after shutdown to test persistence.
+Do not use Docker prune or delete other projects' volumes.
 
 For a fresh-volume test:
 
@@ -30,15 +52,24 @@ For a fresh-volume test:
 python scripts/local-development.py verify-clean
 ```
 
-This uses a new `pp-local-check-<random-id>` project on separate ports 25433/28081/28080/21234, tests before and after container recreation, then removes only its own newly created test volumes in `finally`. Ordinary `pp-local` data is untouched. Do not run two fresh checks concurrently because they share these test ports. Evidence contains no passwords or personal data.
+The test creates a separate `pp-local-check-<random-id>` project on ports 25433, 28081, 28080 and 21234.
+It checks the containers before and after recreation.
+The `finally` block removes only the new test volumes. It preserves ordinary `pp-local` data.
+Run one fresh check at a time because these checks share ports.
+Evidence contains no passwords or personal data.
 
 ## Credentials and TLS
 
-The random SQL password exists only in ignored `local/.runtime/<project>/sql-password`. Windows ACLs restrict the runtime directory to the current user; POSIX permissions are 0700/0600. Compose mounts it as a file, not a password value in manifests/arguments. The SQL process receives its required password in memory. Local administrators can inspect local resources; this is not a production secret store. Do not print, share or commit runtime files. Keep the password with its SQL volume; removing only one breaks login. Never reuse an Azure SQL password.
+The setup stores the local administrator password in the ignored file `local/.runtime/<project>/sql-password`.
+Windows access rules restrict the directory to the current user. POSIX systems use modes 0700 and 0600.
+Compose mounts the password file. The SQL process reads the password into memory.
 
-`sa` is bootstrap/test administration only, not the proposed Aquarium runtime account. Aquarium Local SQL users and migration commands are documented below. No Azure SQL login or password is read or changed.
+Local administrators can inspect local resources. Do not print, share or commit runtime files.
+Keep the password and its SQL volume together. Never reuse an Azure SQL password.
 
-The coordinator captures the public emulator certificate over a fixed loopback socket and records its SHA-256 pin. SDK calls require that exact certificate on that Local port. There is no global certificate-validation bypass or trust-store change. `up` refreshes the pin after recreation. SQL's self-signed certificate is accepted only by the verifier's hard-coded loopback connection.
+Use `sa` only for local setup and fixture administration. These commands never access Azure SQL.
+
+The coordinator captures the public emulator certificate over a fixed loopback socket and records its SHA-256 pin. SDK calls require that exact certificate on that Local port. There is no global certificate-validation bypass or trust-store change. `up` refreshes the pin after recreation. Only trust the local SQL certificate on loopback connections.
 
 The approved GA vNext emulator does not enforce authentication. The SDK uses a Local placeholder key, not an Azure account key. Loopback binding and synthetic data are mandatory. Managed identity, permissions, RU/index performance and cloud-specific behaviour require approved Development Azure checks; emulator success is not cloud security evidence.
 
@@ -46,7 +77,8 @@ The approved GA vNext emulator does not enforce authentication. The SDK uses a L
 
 `synthetic-fixtures.json` names only database `ParameterPilotLocalBootstrap`, SQL `LocalBootstrap.SyntheticFixture` and Cosmos container `local-bootstrap` with `/tankId`. Two synthetic records contain no customer identity or personal data. Temporary batch-test records are removed. Rerunning `check` restores only the reserved fixtures without duplicates; it does not erase other data or provide a general database reset.
 
-The accepted twelve scientific definitions remain in `docs/api/schemas/stage-2-seed-proposal.json`. They are not installed into invented business tables. The Aquarium migration is described below. Tracking containers and scientific seeds follow their own work. Product UI/API startup commands do not exist yet; the Stage 1 probes are separate tooling. No ownership, profile or measurement feature is claimed here.
+The Aquarium migrations seed the twelve definitions from `docs/api/schemas/stage-2-seed-proposal.json`.
+The Stage 1 probes use separate fixtures. They do not test the product API or Tracking containers.
 
 Real Development External ID and the separate non-exportable Local OBO certificate remain the identity dependencies: [setup](../docs/infrastructure/customer-identity-setup.md). Individual Azure developer access is distinct from customer sign-in; Steps 1–4 record the effective access/denial evidence. No broader permissions or deployed workload credentials are needed by this setup.
 
@@ -70,15 +102,57 @@ $aquariumSql = Join-Path $env:TEMP 'parameter-pilot-aquarium-migrations.sql'
 Get-Content -LiteralPath $aquariumSql
 ```
 
-If the tool is already installed at that path, reuse it. Check that the generated tables, indexes and migration history are all scoped to `[Aquarium]`. Apply the reviewed script with:
+Reuse the tool if it exists at that path. Check that all tables, indexes and migration history use `[Aquarium]`. Apply the reviewed script.
 
 ```powershell
 ./scripts/apply-local-aquarium-migration.ps1 -ReviewedMigrationSql $aquariumSql
 ```
 
-The runner verifies the Local SQL port, bootstraps the schema and two database users without logins, then applies reviewed SQL as `AquariumLocalMigrator`. It grants `AquariumLocalRuntime` only the object permissions for this slice. Local `sa` performs bootstrap and fixture administration. The SQL integration test impersonates the runtime user on dedicated, nonpooled sessions. The API has no automatic migration on startup.
+The runner checks the local SQL port and prepares the schema.
+It applies the reviewed SQL as `AquariumLocalMigrator`.
+The API never runs migrations at startup.
 
-To run the SQL test, use a PowerShell session with the Local password file available to your Windows account. Build the solution before invoking the test executable. Test Explorer can also run the test when Visual Studio is launched with the same environment variable.
+### Configure the local API login
+
+After the reviewed migrations, run this command from the repository root.
+
+```powershell
+python scripts/local-development.py configure-aquarium
+```
+
+The command checks the local Docker engine and the `pp-local` SQL container.
+It reads the published loopback port. If you set `PP_SQL_PORT`, the port must match.
+The command creates the SQL login `AquariumLocalRuntime` and maps it to the database user `AquariumLocalApi`.
+The default schema is `Aquarium` in `ReferenceProjectsDb`.
+
+The fixture user `AquariumLocalRuntime` has no login. SQL Server cannot remap this type of user.
+Both database users use the [same grants](grant-aquarium-runtime.sql).
+The [permission checks](verify-aquarium-runtime.sql) run under the real login before the command sets the API connection.
+The API cannot administer users, modify migration history or execute worker procedures.
+
+The command saves a random password in `local/.runtime/pp-local/aquarium-runtime-password`.
+It sets `ConnectionStrings:Aquarium` in .NET User Secrets for `ParameterPilot.Aquarium.Api`.
+User Secrets stores plain text outside the repository. Protect your local account.
+Never print, commit or share either copy of the password.
+Restart the API after configuration.
+
+### Recover the local connection
+
+- If the port changes or you lose the User Secret, run `configure-aquarium` again. It reuses the password.
+- If the password file is missing, restore it from secure storage. The command refuses to reset an existing login.
+- If both copies are lost, request a local administrator reset. Preserve the SQL volume and customer records.
+- If a connection fails, check the Docker port, migration history and runtime grants.
+- Check for a stale `ConnectionStrings__Aquarium` environment variable. It overrides User Secrets. Never use the fixture administrator connection for the API.
+
+### Test SQL access
+
+The API tests can use the actual login or impersonate the fixture user.
+Set `PP_AQUARIUM_USE_RUNTIME_LOGIN` to `1` to test the login from User Secrets.
+The test host checks the server, database and login before it sends API requests.
+The administrator connection in `PP_AQUARIUM_TEST_SQL` supports fixture setup, checks and cleanup only.
+
+Use the same PowerShell session as `up`. Check `PP_SQL_PORT` before the test.
+The session needs access to the local administrator password file.
 
 ```powershell
 dotnet build ParameterPilot.slnx
@@ -92,14 +166,21 @@ $aquariumConnection['Encrypt'] = 'True'
 $aquariumConnection['TrustServerCertificate'] = 'True'
 $env:PP_AQUARIUM_TEST_SQL = $aquariumConnection.ConnectionString
 try {
+    $env:PP_AQUARIUM_USE_RUNTIME_LOGIN = '1'
+    dotnet test tests/Aquarium/ParameterPilot.Aquarium.Api.Tests --no-build
     & './tests/Aquarium/ParameterPilot.Aquarium.Infrastructure.Tests/bin/Debug/net10.0/ParameterPilot.Aquarium.Infrastructure.Tests.exe'
 } finally {
+    Remove-Item Env:PP_AQUARIUM_USE_RUNTIME_LOGIN
     Remove-Item Env:PP_AQUARIUM_TEST_SQL
     $aquariumConnection.Clear()
 }
 ```
 
-If application fails, capture the SQL error and check `[Aquarium].[__EFMigrationsHistory]` and the actual tables before retrying. The idempotent script skips recorded migrations. For a failed migration whose changes were rolled back, rerun the corrected and reviewed script. If history and objects disagree, or Local data needs to be preserved, restore a known-good Local database backup or review a corrective migration before making further changes. Rolling the initial migration back to `0` drops Aquarium tables and their data and requires separate approval. The normal Local `down` command preserves volumes.
+If a migration fails, check `[Aquarium].[__EFMigrationsHistory]` and the tables before a retry.
+The idempotent script skips migrations in the history.
+After a transaction rollback, review the corrected migration before you rerun the script.
+If the history and objects disagree, review a corrective migration or a backup restore.
+Preserve existing data. A rollback to `0` drops the tables and requires separate approval.
 
 ## Aquarium External ID validation
 
@@ -117,7 +198,8 @@ Aquarium uses the customer tenant and the API, UI and Tracking registrations in 
 }
 ```
 
-Provide the Aquarium runtime connection through `ConnectionStrings__Aquarium` or the corresponding secret-backed configuration. The administrator fixture connection in `PP_AQUARIUM_TEST_SQL` is for SQL integration tests. An API without External ID settings can still report Development liveness and rejects bearer credentials.
+Use the [local API login](#configure-the-local-api-login) for SQL access.
+Without External ID settings, the API can report Development liveness but rejects bearer credentials.
 
 The UI read and write policies require the configured UI client and their corresponding delegated scope. The Tracking policy requires the configured Tracking client and `Aquarium.Read`. Use that policy for the future API-025 route and retain its independent tank ownership check. Resolve the internal user after the route policy succeeds. Resolution looks up the validated `tid` and `oid` in Aquarium SQL and fails closed if there is no mapping. The lookup uses the existing unique key and performs no account creation.
 
@@ -136,7 +218,8 @@ The profile update accepts an explicit `measurementSystem`. Tank creation requir
 
 Regenerate and review the Local migration SQL before running the SQL-backed API test. The `WidenTankNameForUnicode` migration allows 100 Unicode code points to round-trip when some need two UTF-16 code units. The reverse migration refuses to shrink the column while any stored name exceeds the previous width.
 
-With the Local SQL fixture running and `PP_AQUARIUM_TEST_SQL` set as shown above, run `dotnet test tests/Aquarium/ParameterPilot.Aquarium.Api.Tests` or use Test Explorer. The opt-in test exercises the actual API host and SQL stores with synthetic signed tokens and fixture rows. The other API cases can run without SQL. Live customer sign-in and the Tracking token exchange are outside this test run.
+Use the [SQL test procedure](#test-sql-access) to exercise the API host with synthetic tokens and fixture rows.
+The other API cases can run without SQL. These tests exclude live sign-in and Tracking token exchange.
 
 ### Parameter selection, discovery and API-025
 

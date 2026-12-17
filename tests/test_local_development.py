@@ -1,6 +1,7 @@
 """Local bootstrap must reject cloud/public targets and unpinned dependencies."""
 import copy
 import importlib.util
+import tempfile
 from pathlib import Path
 import unittest
 from unittest.mock import patch
@@ -12,6 +13,38 @@ spec.loader.exec_module(m)
 
 
 class LocalBoundaryTests(unittest.TestCase):
+    def test_api_rejects_remote_engine_or_unexpected_binding_before_sql(self):
+        engine = 'unix:///var/run/docker.sock'
+        for host, labels, port in [
+            ('tcp://remote:2376', 'pp-local sql', '127.0.0.1:15433'),
+            (engine, 'other sql', '127.0.0.1:15433'),
+            (engine, 'pp-local sql', '0.0.0.0:15433'),
+            (engine, 'pp-local sql', '127.0.0.1:15433\n[::]:15433'),
+            (engine, 'pp-local sql', '127.0.0.1:1433'),
+        ]:
+            with self.subTest(port=port, host=host), patch.dict(m.os.environ, {'PP_SQL_PORT': '15433'}, clear=True), \
+                    patch.object(m, 'command', side_effect=[host, labels, port]), patch.object(m, 'aquarium_sql') as sql:
+                with self.assertRaises(RuntimeError):
+                    m.configure_aquarium()
+                sql.assert_not_called()
+
+    def test_api_never_resets_existing_login_when_file_is_missing(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(m, 'LOCAL', Path(temp)), \
+                patch.object(m, 'aquarium_sql_port', return_value='15433'), \
+                patch.object(m, 'protect_directory'), patch.object(m, 'aquarium_sql', return_value='existing') as sql:
+            with self.assertRaisesRegex(RuntimeError, 'Restore'):
+                m.configure_aquarium()
+            sql.assert_called_once()
+
+    def test_runtime_password_never_appears_in_arguments_or_error_message(self):
+        password = 'test-only-value'
+        failure = m.subprocess.CompletedProcess([], 1, password.encode(), b'Msg 50000,')
+        with patch.object(m.subprocess, 'run', return_value=failure) as run:
+            with self.assertRaisesRegex(RuntimeError, '50000') as error:
+                m.aquarium_sql('SELECT 1', password)
+            self.assertNotIn(password, str(run.call_args.args))
+            self.assertNotIn(password, str(error.exception))
+
     def setUp(self):
         self.config = {'services': {name: {'image': 'mcr.microsoft.com/test@sha256:' + 'a'*64, 'ports': [{'host_ip': '127.0.0.1'}]} for name in ['sql', 'cosmos']}}
 
