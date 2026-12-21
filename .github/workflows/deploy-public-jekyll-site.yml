@@ -39,7 +39,7 @@ jobs:
         run: bundle exec jekyll build --trace
       - name: Check routes, assets and publication scope
         run: python3 tests/test_public_jekyll_site.py
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         with:
           path: docs/public-jekyll-site/_site
